@@ -1,7 +1,7 @@
-name: Spinel candidate gates
+name: String and Array gates
 on:
   push:
-    branches: [gate-dec30]
+    branches: [gate-focused]
 
 permissions:
   contents: read
@@ -18,14 +18,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - pr: 21428
-            base: "5c126d0e15e81f38a8d2a2e0764d32a64db42cab"
-            head: "03df84d20522b0ae06d4648d4c35a36732314799"
-            tree: "f71ba34d18d2bb73078c1613d2da6b2669dcf8fc"
-          - pr: 21193
+          - pr: 21187
             base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
-            head: "78e58fe044a0eb121071a30da894c0412d2b7cb9"
-            tree: "a1c9e618e1f04094ff7e14b23579340858816afb"
+            head: "b7d20e4df36cd5bc9a44cd1258e1394a3a33bb7e"
+            tree: "df52bc1f19003277047a00a85c931efc55c03c5e"
+          - pr: 21189
+            base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
+            head: "1b4de3d8e24d4adfed27dfffb8d2b6b5abbebb85"
+            tree: "5c5ea3852d2313b88cc837ca230447b187b2bf70"
+          - pr: 21192
+            base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
+            head: "b360f599d804f2dc5c5c39df915640f58b4a68c3"
+            tree: "a9c00d1deab8ebdf2668ec4efed79e2272a602f7"
     name: "make gate for #${{ matrix.pr }}"
     steps:
       - uses: actions/checkout@v6
