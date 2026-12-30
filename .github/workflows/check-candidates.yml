@@ -11,42 +11,44 @@ jobs:
     if: github.repository == 'bobishh/spinel'
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    env:
+      BASE: "10411f5f405c5b986c7b776dacba4dd5d741d711"
+      UPSTREAM: "810e7777be4d723e0a90f8ba820f540d88de49da"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - pr: 21187
-            head: "dbaf7bf9fa1bd0b0d1a3150b9478ebb63e3200a1"
           - pr: 21188
-            head: "9bc281f5fb63fa9015cdbe64edb30b2f33fd0cec"
-          - pr: 21189
-            head: "ebc9a18c15f2ee9a27b181b887a71fb972e74239"
+            head: "1a60a4384d58535367a6b553fe568a4119656ff2"
+            tree: "7117c06e97ff3995a519acc8fe84578eb3f9bae1"
           - pr: 21190
-            head: "cdc9888d879b8d6dd8a641300d5df0441826eea6"
-          - pr: 21191
-            head: "687eecf4222189430824733c8de2c670f2738625"
+            head: "945f2e1117d114b06b44978f30efbf8b3dc7171f"
+            tree: "1a9a9001ca55732827bf9efc955d30b100e34d7c"
           - pr: 21192
-            head: "b1775469e4ce37bc665e8f31cb3bc037f1ed2862"
+            head: "bf08f2f04b393f2dd858fd0224dc4ec5dfdd9214"
+            tree: "eac335a337dcb2c523ab74faa91057e6ac8a32c2"
           - pr: 21193
-            head: "5a8fc9dce0398b0f39d090cd6df656a3f43a9baa"
-          - pr: 21194
-            head: "b41c442345d10e7c82c00770a7370247b49be566"
-          - pr: 21195
-            head: "137fcb7d93b438e7247ad8d264215a582716e090"
+            head: "7fcdf8d61041800d229e52e7c4153c872f329ccc"
+            tree: "673e5b2cd7eb3e938b958ca21d446323bd6edaf3"
     name: "make gate for #${{ matrix.pr }}"
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ matrix.head }}
-          fetch-depth: 2
+          fetch-depth: 4
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
       - name: Check candidate and install dependencies
         run: |
-          test "$(git rev-parse HEAD^)" = "10411f5f405c5b986c7b776dacba4dd5d741d711"
-          ruby tools/gate.rb check-range HEAD^ HEAD
+          git merge-base --is-ancestor "$BASE" HEAD
+          ruby tools/gate.rb check-range "$BASE" HEAD
+          git fetch --no-tags --depth=1 https://github.com/matz/spinel.git "$UPSTREAM"
+          tree=$(git merge-tree --write-tree --merge-base="$BASE" "$UPSTREAM" HEAD)
+          test "$tree" = "${{ matrix.tree }}"
+          git read-tree -m -u HEAD "$tree"
+          test "$(git write-tree)" = "$tree"
           sudo apt-get install -y -qq lld
           make deps
       - name: Run the full gate
@@ -57,7 +59,7 @@ jobs:
         if: always()
         run: |
           {
-            git log -1 --format='Tested %H on %P'
+            echo "Tested $(git rev-parse HEAD) with $UPSTREAM, tree $(git write-tree)"
             echo '~~~'
             grep -E 'Tests:|scale-test|run-scale:|gate:|FAIL:|make.*Error' "$RUNNER_TEMP/gate.log" || true
             echo '~~~'
