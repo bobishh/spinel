@@ -1,0 +1,64 @@
+name: Spinel candidate gates
+on:
+  push:
+    branches: [gate-dec30]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: github.repository == 'bobishh/spinel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: 21187
+            head: "dbaf7bf9fa1bd0b0d1a3150b9478ebb63e3200a1"
+          - pr: 21188
+            head: "9bc281f5fb63fa9015cdbe64edb30b2f33fd0cec"
+          - pr: 21189
+            head: "ebc9a18c15f2ee9a27b181b887a71fb972e74239"
+          - pr: 21190
+            head: "cdc9888d879b8d6dd8a641300d5df0441826eea6"
+          - pr: 21191
+            head: "687eecf4222189430824733c8de2c670f2738625"
+          - pr: 21192
+            head: "b1775469e4ce37bc665e8f31cb3bc037f1ed2862"
+          - pr: 21193
+            head: "5a8fc9dce0398b0f39d090cd6df656a3f43a9baa"
+          - pr: 21194
+            head: "b41c442345d10e7c82c00770a7370247b49be566"
+          - pr: 21195
+            head: "137fcb7d93b438e7247ad8d264215a582716e090"
+    name: "make gate for #${{ matrix.pr }}"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.head }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - name: Check candidate and install dependencies
+        run: |
+          test "$(git rev-parse HEAD^)" = "10411f5f405c5b986c7b776dacba4dd5d741d711"
+          ruby tools/gate.rb check-range HEAD^ HEAD
+          sudo apt-get install -y -qq lld
+          make deps
+      - name: Run the full gate
+        shell: bash
+        run: |
+          make -j"$(nproc)" gate CC=clang TEST_LD=lld 2>&1 | tee "$RUNNER_TEMP/gate.log"
+      - name: Summarize results
+        if: always()
+        run: |
+          {
+            git log -1 --format='Tested %H on %P'
+            echo '~~~'
+            grep -E 'Tests:|scale-test|run-scale:|gate:|FAIL:|make.*Error' "$RUNNER_TEMP/gate.log" || true
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
