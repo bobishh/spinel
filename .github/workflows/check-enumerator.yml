@@ -8,19 +8,20 @@ permissions:
 
 jobs:
   gate:
+    name: "make gate for #21428"
     if: github.repository == 'bobishh/spinel'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
       BASE: "5c126d0e15e81f38a8d2a2e0764d32a64db42cab"
-      CANDIDATE: "393f9d05d37b9b80fae1c53c92b303ef36339dfc"
-      UPSTREAM: "9715d6fae97a1c60bef0a58fde7f116467983439"
-      TREE: "5cd99c8e1dfb7514889f89d7be3cceb0f25bf08f"
+      CANDIDATE: "415dbaad8182e2f914567415ca7f3a1e3c5a35db"
+      UPSTREAM: "76cd126dc36709b0659c67a5dbae588419712247"
+      TREE: "68911960b3c3cf12053b785f4371283930087172"
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ env.CANDIDATE }}
-          fetch-depth: 7
+          fetch-depth: 12
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
