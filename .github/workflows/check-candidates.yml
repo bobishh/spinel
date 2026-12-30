@@ -13,23 +13,15 @@ jobs:
     timeout-minutes: 355
     env:
       BASE: "${{ matrix.base }}"
-      UPSTREAM: "2d19b91c1778949f279123d9fb2f3c8f57604928"
+      UPSTREAM: "d3700840e58476cc970b41111280c2b7556bd6db"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - pr: 21187
-            base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
-            head: "b7d20e4df36cd5bc9a44cd1258e1394a3a33bb7e"
-            tree: "df52bc1f19003277047a00a85c931efc55c03c5e"
           - pr: 21189
             base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
-            head: "1b4de3d8e24d4adfed27dfffb8d2b6b5abbebb85"
-            tree: "5c5ea3852d2313b88cc837ca230447b187b2bf70"
-          - pr: 21192
-            base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
-            head: "b360f599d804f2dc5c5c39df915640f58b4a68c3"
-            tree: "a9c00d1deab8ebdf2668ec4efed79e2272a602f7"
+            head: "510fb7712e6aa8508d20daae25b769fab7338a43"
+            tree: "e95c861afdeea3f7bb059246f0b7447ff94b337e"
     name: "make gate for #${{ matrix.pr }}"
     steps:
       - uses: actions/checkout@v6
