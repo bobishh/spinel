@@ -12,30 +12,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "10411f5f405c5b986c7b776dacba4dd5d741d711"
-      UPSTREAM: "810e7777be4d723e0a90f8ba820f540d88de49da"
+      BASE: "${{ matrix.base }}"
+      UPSTREAM: "2d19b91c1778949f279123d9fb2f3c8f57604928"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - pr: 21188
-            head: "1a60a4384d58535367a6b553fe568a4119656ff2"
-            tree: "7117c06e97ff3995a519acc8fe84578eb3f9bae1"
-          - pr: 21190
-            head: "945f2e1117d114b06b44978f30efbf8b3dc7171f"
-            tree: "1a9a9001ca55732827bf9efc955d30b100e34d7c"
-          - pr: 21192
-            head: "bf08f2f04b393f2dd858fd0224dc4ec5dfdd9214"
-            tree: "eac335a337dcb2c523ab74faa91057e6ac8a32c2"
+          - pr: 21428
+            base: "5c126d0e15e81f38a8d2a2e0764d32a64db42cab"
+            head: "03df84d20522b0ae06d4648d4c35a36732314799"
+            tree: "f71ba34d18d2bb73078c1613d2da6b2669dcf8fc"
           - pr: 21193
-            head: "7fcdf8d61041800d229e52e7c4153c872f329ccc"
-            tree: "673e5b2cd7eb3e938b958ca21d446323bd6edaf3"
+            base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
+            head: "78e58fe044a0eb121071a30da894c0412d2b7cb9"
+            tree: "a1c9e618e1f04094ff7e14b23579340858816afb"
     name: "make gate for #${{ matrix.pr }}"
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ matrix.head }}
-          fetch-depth: 4
+          fetch-depth: 8
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
