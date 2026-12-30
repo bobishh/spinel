@@ -20,14 +20,14 @@ jobs:
         include:
           - pr: 21192
             base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
-            head: "91e98f3579a0ae1c15bc30bc7cb1335133a577a6"
-            tree: "fffc887b55dc972aceabdc24f4283d399752c8a6"
+            head: "30ff3ef6030de6791dcc46739d4b9f38ba522bca"
+            tree: "16f9645195b68e81b15bd12adff306bb7fb724de"
     name: "make gate for #${{ matrix.pr }}"
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ matrix.head }}
-          fetch-depth: 10
+          fetch-depth: 12
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
