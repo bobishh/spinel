@@ -13,14 +13,14 @@ jobs:
     timeout-minutes: 355
     env:
       BASE: "5c126d0e15e81f38a8d2a2e0764d32a64db42cab"
-      CANDIDATE: "f5adb11e4b75c002e97707bb6ea5b94ee21b8062"
+      CANDIDATE: "e7ddab5824df74daed212ea7c01835edc7138cba"
       UPSTREAM: "9715d6fae97a1c60bef0a58fde7f116467983439"
-      TREE: "612fbd8a7e7b4d7164a21816397b96360b5d892b"
+      TREE: "4501a12a48cd8b30e076fb365a309d393f5cfb34"
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ env.CANDIDATE }}
-          fetch-depth: 5
+          fetch-depth: 7
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
