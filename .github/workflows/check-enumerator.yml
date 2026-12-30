@@ -13,12 +13,14 @@ jobs:
     timeout-minutes: 355
     env:
       BASE: "5c126d0e15e81f38a8d2a2e0764d32a64db42cab"
-      CANDIDATE: "8ac8371d22bb00a94a12127aafc6d6b032b54337"
+      CANDIDATE: "ebe91e57992eecd37f3ade2b59ffd467dc00fc01"
+      UPSTREAM: "9715d6fae97a1c60bef0a58fde7f116467983439"
+      TREE: "f533a83a3b0f3c404bdbb2b1a808112516cf28b6"
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ env.CANDIDATE }}
-          fetch-depth: 4
+          fetch-depth: 5
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
@@ -28,6 +30,11 @@ jobs:
           git merge-base --is-ancestor "$BASE" HEAD
           ruby tools/gate.rb check-range "$BASE" HEAD
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          git fetch --no-tags --depth=1 https://github.com/matz/spinel.git "$UPSTREAM"
+          tree=$(git merge-tree --write-tree --merge-base="$BASE" "$UPSTREAM" HEAD)
+          test "$tree" = "$TREE"
+          git read-tree -m -u HEAD "$tree"
+          test "$(git write-tree)" = "$TREE"
           sudo apt-get install -y -qq lld
           make deps
       - name: Run the full gate
@@ -38,7 +45,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "Tested $(git rev-parse HEAD) on $BASE, tree $(git write-tree)"
+            echo "Tested $(git rev-parse HEAD) on $UPSTREAM, tree $(git write-tree)"
             echo '~~~'
             grep -E 'Tests:|scale-test|run-scale:|gate:|FAIL:|make.*Error' "$RUNNER_TEMP/gate.log" || true
             echo '~~~'
