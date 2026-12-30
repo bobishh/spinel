@@ -1,0 +1,45 @@
+name: Enumerator compatibility gate
+on:
+  push:
+    branches: [gate-enumerator]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: github.repository == 'bobishh/spinel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      BASE: "5c126d0e15e81f38a8d2a2e0764d32a64db42cab"
+      CANDIDATE: "8ac8371d22bb00a94a12127aafc6d6b032b54337"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - name: Check candidate and install dependencies
+        run: |
+          git merge-base --is-ancestor "$BASE" HEAD
+          ruby tools/gate.rb check-range "$BASE" HEAD
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          sudo apt-get install -y -qq lld
+          make deps
+      - name: Run the full gate
+        shell: bash
+        run: |
+          make -j"$(nproc)" gate CC=clang TEST_LD=lld 2>&1 | tee "$RUNNER_TEMP/gate.log"
+      - name: Summarize results
+        if: always()
+        run: |
+          {
+            echo "Tested $(git rev-parse HEAD) on $BASE, tree $(git write-tree)"
+            echo '~~~'
+            grep -E 'Tests:|scale-test|run-scale:|gate:|FAIL:|make.*Error' "$RUNNER_TEMP/gate.log" || true
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
