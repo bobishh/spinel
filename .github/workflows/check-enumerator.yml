@@ -13,9 +13,9 @@ jobs:
     timeout-minutes: 355
     env:
       BASE: "5c126d0e15e81f38a8d2a2e0764d32a64db42cab"
-      CANDIDATE: "e7ddab5824df74daed212ea7c01835edc7138cba"
+      CANDIDATE: "393f9d05d37b9b80fae1c53c92b303ef36339dfc"
       UPSTREAM: "9715d6fae97a1c60bef0a58fde7f116467983439"
-      TREE: "4501a12a48cd8b30e076fb365a309d393f5cfb34"
+      TREE: "5cd99c8e1dfb7514889f89d7be3cceb0f25bf08f"
     steps:
       - uses: actions/checkout@v6
         with:
