@@ -18,16 +18,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - pr: 21187
+          - pr: 21192
             base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
-            head: "722a16a5f610f5bfecaea66fd24a9af347691f7d"
-            tree: "021f5ab8a0d2017e2dfd81173f60686c3cde014f"
+            head: "91e98f3579a0ae1c15bc30bc7cb1335133a577a6"
+            tree: "fffc887b55dc972aceabdc24f4283d399752c8a6"
     name: "make gate for #${{ matrix.pr }}"
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ matrix.head }}
-          fetch-depth: 8
+          fetch-depth: 10
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
