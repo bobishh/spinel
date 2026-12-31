@@ -45280,6 +45280,7 @@ static VoAction enum_not_generator_node(VoWalk *w, int n, int depth, void *ud) {
   }
   switch (nt_kind(nt, n)) {
   case NK_ParenthesesNode: case NK_StatementsNode: case NK_IfNode: case NK_UnlessNode:
+  case NK_CaseNode:
   case NK_ElseNode: case NK_BeginNode: case NK_OrNode: case NK_ReturnNode:
     return VO_CONT;
   case NK_LocalVariableReadNode: {
@@ -45316,7 +45317,7 @@ static VoAction enum_not_generator_node(VoWalk *w, int n, int depth, void *ud) {
       if (t == TY_ENUMERATOR && is_with_index_alias(nm) && argc <= (with_index ? 1 : 0))
         return vo_walk_node(w, r, depth + 1) ? VO_STOP_1 : VO_STOP_0;
       if (!with_index && !argc && (ty_is_hash(t) || (t == TY_POLY && !is_map_alias(nm)) ||
-                                   (ty_is_array(t) && is_each_name(nm)))) return VO_STOP_0;
+                                   (ty_is_array(t) && (is_each_or_index(nm) || is_map_alias(nm))))) return VO_STOP_0;
     }
     if (!ew_no_gsub && enum_gsub_walk(c, n)) return VO_STOP_0;
     if (blk < 0 && r >= 0 && (is_each_window(nm) || is_each_name(nm))) {

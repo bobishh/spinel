@@ -7844,14 +7844,16 @@ int emit_enum_with_index_expr(Compiler *c, int id, Buf *b) {
   /* (an Array's bsearch is walked as the block's answers lead) */
   emit_indent(g_pre, g_indent);
   buf_printf(g_pre, "if (_t%d && _t%d->is_bsearch) _t%d = sp_enum_ary_bsearch(_t%d);\n", te, te, te, te);
-  /* (a generator's elements are pulled as the block asks for them, and its
-     value is the answer: sp_enum_with_index_streams) */
+  /* An Array and a generator both stream. Only a generator consumes the
+     block's answers itself. An Array still uses sp_enum_with_index_kept. */
   int ts = ++g_tmp, tr = ++g_tmp, tf = ++g_tmp, tc = ++g_tmp, tx = ++g_tmp, tg = ++g_tmp, tfeed = ++g_tmp;
+  int tgen = ++g_tmp;
   emit_indent(g_pre, g_indent);
   buf_printf(g_pre, "sp_bool _t%d = !_t%d.e && sp_enum_with_index_streams(_t%d);"
                     " sp_Enumerator *_t%d = _t%d ? sp_enum_prepare_run(_t%d) : NULL; SP_GC_ROOT(_t%d);"
+                    " sp_bool _t%d = _t%d && _t%d->gen;"
                     " sp_Fiber *_t%d = _t%d ? sp_enum_run_fiber(_t%d) : NULL; SP_GC_ROOT(_t%d); sp_int _t%d = 0;\n",
-             ts, tw, te, tr, ts, te, tr, tf, ts, tr, tf, tc);
+             ts, tw, te, tr, ts, te, tr, tgen, tr, tr, tf, tgen, tr, tf, tc);
   emit_indent(g_pre, g_indent);
   buf_printf(g_pre, "sp_RbVal _t%d = sp_box_nil(), _t%d = sp_box_nil(), _t%d = sp_box_nil();"
                     " SP_GC_ROOT_RBVAL(_t%d); SP_GC_ROOT_RBVAL(_t%d); SP_GC_ROOT_RBVAL(_t%d);\n",
@@ -7906,7 +7908,7 @@ int emit_enum_with_index_expr(Compiler *c, int id, Buf *b) {
     emit_indent(g_pre, g_indent + 1);
     buf_printf(g_pre, "if (_t%d.e) sp_enum_gsub_walk_put(&_t%d, _t%d);\n", tw, tw, tv);
     emit_indent(g_pre, g_indent + 1);
-    buf_printf(g_pre, "else if (_t%d) _t%d = _t%d;\n", ts, tfeed, tv);
+    buf_printf(g_pre, "else if (_t%d) _t%d = _t%d;\n", tgen, tfeed, tv);
     emit_indent(g_pre, g_indent + 1);
     buf_printf(g_pre, "else sp_PolyArray_push(_t%d, _t%d ? sp_enum_with_index_copy(_t%d, _t%d) : _t%d);\n", tres, tk, tk, tv, tv);
     /* (a map! Enumerator's each writes its slot as the block answers, which a later call of the block reads:
@@ -7929,7 +7931,7 @@ int emit_enum_with_index_expr(Compiler *c, int id, Buf *b) {
      assigned to it, so a concrete type is unboxed here. */
   char kept[200];
   snprintf(kept, sizeof kept, "(_t%d.e ? sp_enum_gsub_walk_finish(&_t%d) : _t%d ? _t%d : sp_enum_with_index_kept(_t%d, _t%d, _t%d))",
-           tw, tw, ts, tg, te, ta, tres);
+           tw, tw, tgen, tg, te, ta, tres);
   Repr kr = repr_of(c, id);
   TyKind kt = kr.as_ty;
   if (nt_int(nt, id, "enum_self_result", -1) >= 0 ||

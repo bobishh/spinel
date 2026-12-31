@@ -6027,10 +6027,19 @@ static int sp_enum_while_kind(const char *m) {
   return strcmp(m, "take_while") == 0 ? SP_WHILE_TAKE : strcmp(m, "drop_while") == 0 ? SP_WHILE_DROP :
          strcmp(m, "find") == 0 || strcmp(m, "detect") == 0 ? SP_WHILE_FIND : strcmp(m, "find_index") == 0 ? SP_WHILE_FIND_INDEX : -1;
 }
+/* A stored collection walk reads each element at its own cursor. These
+   methods can answer without retaining a snapshot of the yielded items. */
+sp_bool sp_enum_collection_steps(sp_Enumerator *e) {
+  if (!e || !e->str_tail || !e->meth || e->gen) return FALSE;
+  sp_EnumStr *t = sp_enum_str(e);
+  if (t->ary_hash) return sp_enum_hash_each(e);
+  return t->has_ary && (t->ary_kind == SP_ENUM_ARY_EACH || t->ary_kind == SP_ENUM_ARY_PAIRS) &&
+         (sp_enum_returns_source(e) || !strcmp(e->meth, "map") || !strcmp(e->meth, "collect"));
+}
 static sp_Enumerator *sp_enum_named_src(sp_Enumerator *e);
 static int sp_enum_gsub_pairs(sp_Enumerator *e);
 int sp_enum_with_index_streams(sp_Enumerator *e) {
-  if (sp_enum_hash_each(e)) return 1;
+  if (sp_enum_collection_steps(e)) return 1;
   if (!e || !e->gen || e->items || !e->meth) return 0;
   /* (a bsearch is steered by the block's answers too, an Array's through sp_enum_ary_bsearch) */
   if (strcmp(e->meth, "bsearch") == 0) return 1;

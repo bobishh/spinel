@@ -971,23 +971,28 @@ int an_program_names_path_exc(Compiler *c) {
   memo_nt = nt; memo_n = nt->count;
   return memo;
 }
-/* Can the program tell that a boxed Enumerator's walk was left open? Only by an `ensure` that a
-   generator's body runs, so it takes one and something that makes a generator. */
+/* Closing a boxed walk runs a generator's ensure or releases a Hash
+   insertion guard, even if no Ruby ensure appears in the program. */
 int an_program_sees_close(Compiler *c) {
   static const NodeTable *memo_nt = NULL;
   static int memo_n = -1, memo = 0;
   const NodeTable *nt = c->nt;
   if (memo_nt == nt && memo_n == nt->count) return memo;
-  int ens = 0, gen = an_calls_named_first(c, "to_enum") >= 0 || an_calls_named_first(c, "enum_for") >= 0;
-  for (int id = 0; id < nt->count && !(ens && gen); id++) {
+  int ens = 0, gen = 0;
+  int hash = an_calls_named_first(c, "to_enum") >= 0 || an_calls_named_first(c, "enum_for") >= 0;
+  for (int id = 0; id < nt->count && !hash && !(ens && gen); id++) {
     NodeKind k = nt_kind(nt, id);
     if (k == NK_EnsureNode) ens = 1;
-    else if (nt_is_const_ref_kind(k)) {
+    else if (k == NK_CallNode && nt_ref(nt, id, "block") < 0 && nt_ref(nt, id, "arguments") < 0) {
+      const char *nm = nt_str(nt, id, "name");
+      hash = is_each_or_pair(nm) || is_hash_key_value_each(nm) || is_each_entry(nm) ||
+             is_with_index_alias(nm) || is_map_alias(nm);
+    } else if (nt_is_const_ref_kind(k)) {
       const char *nm = key_name(c, id);
       if (nm && sp_streq(nm, "Enumerator")) gen = 1;
     }
   }
-  memo = ens && gen;
+  memo = hash || (ens && gen);
   memo_nt = nt; memo_n = nt->count;
   return memo;
 }

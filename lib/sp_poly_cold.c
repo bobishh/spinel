@@ -8452,7 +8452,9 @@ SP_COLD sp_RbVal sp_enum_walker_boxed(sp_RbVal v) {
   SP_GC_ROOT(e);
   /* (a live one's walk reads a copy of its own: sp_enum_walk) */
   if (sp_enum_live(e)) return sp_box_obj(sp_enum_walk_copy(e), SP_BUILTIN_ENUMERATOR);
-  if (!e->gen && !e->endless) return sp_box_nil();
+  /* A stored Array or Hash walk owns an independent cursor, just as
+     when the receiver is a typed Enumerator. */
+  if (!e->gen && !e->endless && !sp_enum_collection_steps(e)) return sp_box_nil();
   sp_Enumerator *w = sp_enum_fresh_run(e);
   SP_GC_ROOT(w);
   sp_PolyArray *buf = sp_PolyArray_new();
@@ -21077,7 +21079,7 @@ static int sp_enum_method_op(const char *m) {
 int sp_enum_is_named(const sp_Enumerator *e);   /* sp_cold.c */
 int sp_enum_collector_op(sp_RbVal v) {
   if (!(v.tag == SP_TAG_OBJ && v.cls_id == SP_BUILTIN_ENUMERATOR && v.v.p)) return -1;
-  const sp_Enumerator *e = (const sp_Enumerator *)v.v.p;
+  sp_Enumerator *e = (sp_Enumerator *)v.v.p;
   const char *m = e->meth;
   if (e->has_ifnone) return SP_ENUM_FIND_IFNONE_OP;
   /* a generator (`Enumerator.new { |y| y.yield(v) }`, a blockless
@@ -21092,6 +21094,9 @@ int sp_enum_collector_op(sp_RbVal v) {
   /* (a blockless map, group_by... over an Enumerator makes its answer as it is walked) */
   if (gen && sp_enum_is_named(e)) return SP_ENUM_GEN_OP;
   int op = sp_enum_method_op(m);
+  /* The Hash's map generator feeds each answer back into the walk. Sending
+     map to the boxed source here would snapshot all pairs before yielding. */
+  if (op == SP_PENUM_MAP && sp_enum_hash_each(e)) return SP_ENUM_GEN_OP;
   return op < 0 && gen ? SP_ENUM_GEN_OP : op;
 }
 
