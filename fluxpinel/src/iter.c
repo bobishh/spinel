@@ -4093,8 +4093,7 @@ static sp_RbVal fx_srange_to_a(sp_StrRange g) {
 }
 
 /* The methods of a String Range that the generated wrappers do not cover.
-   include? walks the elements, as CRuby does, unless both ends and the
-   value are one character; cover? and === compare with the ends. */
+   Membership follows succession, whereas cover? and === compare bounds. */
 static int fx_srange_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, sp_RbVal *out) {
   sp_StrRange g = sp_srange_value(r.v.p);
   SP_GC_ROOT_SRANGE(g);
@@ -4151,18 +4150,12 @@ static int fx_srange_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv
     return 1;
   }
   if (argc == 1 && (FX_IS("include?") || FX_IS("member?") || FX_IS("cover?") || FX_IS("==="))) {
-    if ((FX_IS("include?") || FX_IS("member?")) && (!g.first || !g.last))
-      sp_raise_cls("TypeError", "cannot determine inclusion in beginless/endless ranges");
+    if (FX_IS("include?") || FX_IS("member?")) {
+      *out = sp_box_bool(sp_srange_include_poly(g, argv[0]));
+      return 1;
+    }
     const char *x = fx_srange_arg(g, argv[0]);
-    if (!x) { *out = sp_box_bool(0); return 1; }
-    int walk = (FX_IS("include?") || FX_IS("member?")) && g.first && g.last &&
-               !(g.first->len == 1 && g.last->len == 1 && strlen(x) == 1);
-    if (!walk) { *out = sp_box_bool(sp_srange_cover(g, x)); return 1; }
-    sp_RbVal all = fx_srange_to_a(g);
-    SP_GC_ROOT_RBVAL(all);
-    int hit = 0;
-    for (sp_int i = 0; i < sp_poly_length(all) && !hit; i++) hit = sp_poly_eq(sp_poly_arr_get(all, i), argv[0]);
-    *out = sp_box_bool(hit);
+    *out = sp_box_bool(x && sp_srange_cover(g, x));
     return 1;
   }
   if (argc == 1 && (FX_IS("==") || FX_IS("eql?"))) {
