@@ -476,6 +476,10 @@ static inline int sp_str_coderange_unknown(const char *s) {
   sp_String *owner = sp_str_encoding_owner(s);
   return owner && SP_ATOMIC_LOAD(&owner->coderange_unknown, __ATOMIC_RELAXED);
 }
+/* A byte write invalidates the coderange even when the new byte is ASCII. */
+static inline void sp_str_coderange_changed(sp_String *s) {
+  if (s) SP_ATOMIC_STORE(&s->coderange_unknown, 1, __ATOMIC_RELAXED);
+}
 static inline void sp_str_coderange_checked(const char *s) {
   sp_String *owner = sp_str_encoding_owner(s);
   if (owner && SP_ATOMIC_LOAD(&owner->coderange_unknown, __ATOMIC_RELAXED))

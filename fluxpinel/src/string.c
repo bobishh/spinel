@@ -594,10 +594,13 @@ static int fx_string_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv
     if (FX_IS("to_i")) { *out = fx_str_to_i(sp_poly_recv_s(r, name), sp_poly_arg_int_chk(a)); return 1; }
     if (FX_IS("getbyte")) { *out = sp_poly_getbyte(r, sp_poly_arg_int_chk(a)); return 1; }
     /* scrub(repl) and scrub!(repl): the invalid byte sequences replaced */
-    if (FX_IS("scrub") || FX_IS("scrub!")) {
+    if (FX_IS("scrub")) {
+      *out = sp_box_str_new(sp_str_scrub_value(sp_poly_recv_s(r, name), a));
+      return 1;
+    }
+    if (FX_IS("scrub!")) {
       const char *rep = sp_poly_arg_str_chk(a);
       SP_GC_ROOT_STR(rep);
-      if (FX_IS("scrub")) { *out = sp_box_str_new(sp_str_scrub(sp_poly_recv_s(r, name), rep)); return 1; }
       const char *s = fx_str_mut(r, name);
       const char *t = fx_str_scrub_bang(s, rep);
       if (!sp_poly_str_is_own(r, t)) sp_poly_str_become(r, t);

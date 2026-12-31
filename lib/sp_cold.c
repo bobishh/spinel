@@ -8697,6 +8697,7 @@ const char *sp_str_setbyte_cow(const char *s, sp_int i, sp_int v) {SP_GC_ROOT_ST
     if (m == SP_STR_MARKER_HEAP || m == SP_STR_MARKER_PAYLOAD) {
       sp_str_hdr *h = ((sp_str_hdr *)(s - 1)) - 1;
       ((char *)s)[i] = (char)(v & 0xff);
+      sp_str_coderange_changed(sp_str_encoding_owner(s));
       sp_str_hash_word_store(h, 0);  /* invalidate cached key hash */
       /* clear the 7-bit answer and invalidate cached char count/validity
          (an invalid byte changes both) */
@@ -8714,6 +8715,7 @@ const char *sp_str_setbyte_cow(const char *s, sp_int i, sp_int v) {SP_GC_ROOT_ST
   memcpy(r, s, (size_t)n);
   r[n] = 0;
   r[i] = (char)(v & 0xff);
+  sp_str_coderange_changed(sp_str_born_owner(r));
   return r;
 }
 
