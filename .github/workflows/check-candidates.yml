@@ -1,4 +1,4 @@
-name: Scrub and protected UTF-8 calls gate
+name: String scrub callback gate
 on:
   push:
     branches: [gate-focused]
@@ -18,11 +18,8 @@ jobs:
       matrix:
         include:
           - branch: scrub-repl-encoding
-            head: "aa09101fe0beb1216e6031e8f55e8c6c43241c66"
-            tree: "2ed54ad46e9777d28424ca15d94e51917d4d599c"
-          - branch: unicode-protected-calls
-            head: "e1444b58f812f38458be20b82f24dc0eae03faad"
-            tree: "b20c1026c9fa73281ea3f96c4fd5ee3e03205698"
+            head: "e121cca15c3d76d0455efc1ba3cf0cedbd625e46"
+            tree: "91b65d8baa1bf4e2c5fd2f020d9a34b6fe49c803"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
