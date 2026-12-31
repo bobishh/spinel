@@ -9475,10 +9475,24 @@ static int minmax_n_branch(Compiler *c, LowerCtx *lc, int id, int recv, const ch
   return lowered;
 }
 static int tk_maybe_nil_block(Compiler *c, NodeTable *nt, int id, int ba);
+/* Preserve the original send on nil before a transform becomes a walk.
+   Its name and operands belong to NoMethodError, not to the internal
+   clear or fetch. The nil arm needs no further transform lowering. */
+static int tf_missing_guard(NodeTable *nt, const char *receiver, const char *name, int arg) {
+  int check = ast_call(nt, ast_lvar_read(nt, receiver), "nil?", -1);
+  nt_mark_builtin_call(nt, check);
+  int call = ast_call(nt, nt_new_node(nt, "NilNode"), name, arg < 0 ? -1 : ast_args(nt, &arg, 1));
+  nt_node_set_int(nt, call, "tf_wait", 2);
+  int guard = nt_new_node(nt, "IfNode");
+  nt_node_set_ref(nt, guard, "predicate", check);
+  nt_node_set_ref(nt, guard, "statements", ast_stmts(nt, &call, 1));
+  return guard;
+}
+
 /* transform_keys(mapping) [no block]: key k maps to mapping[k] when
    present, else stays -- exactly `{ |k| mapping.fetch(k, k) }`. The
-   mapping expression is re-evaluated per key, which is correct (and only
-   wasteful) for the literal-hash common case. The load's lowering
+   missing-receiver guard saves the receiver and mapping in source order
+   so the exception has the original argument. The load's lowering
    (enum_chain_node) and a call made after it (late: an arm of a rest's
    splat, desugar_builtin_splat_forward) take it from here; a late one's
    new nodes join the call's scope, which interns the block's parameter.
@@ -9518,7 +9532,18 @@ int lower_transform_keys_mapping(Compiler *c, int id, int late) {
         int fa[2] = { kr1, kr2 };
         nt_node_set_arr(nt, fargs, "arguments", fa, 2);
       }
-      if (nt_kind(nt, mnode) != NK_HashNode && nt_kind(nt, mnode) != NK_KeywordHashNode) {
+      int literal = nt_is_hash_kind(nt_kind(nt, mnode));
+      if (!late && !nt_safe_nav(nt, id) && !nt_is_hash_kind(nt_kind(nt, recv))) {
+        char obj[64], arg[64];
+        snprintf(obj, sizeof obj, "__tk_obj_%s", comp_node_tag(c, id));
+        snprintf(arg, sizeof arg, "__tk_arg_%s", comp_node_tag(c, id));
+        int st[] = { ast_lvar_write(nt, obj, recv), ast_lvar_write(nt, arg, mnode),
+                     tf_missing_guard(nt, obj, nm, ast_lvar_read(nt, arg)), ast_lvar_read(nt, obj) };
+        recv = ast_paren(nt, ast_stmts(nt, st, 4));
+        nt_node_set_ref(nt, id, "receiver", recv);
+        mnode = ast_lvar_read(nt, arg);
+      }
+      if (!literal) {
         /* the mapping is converted as Hash#transform_keys does: a value
            that is no Hash raises TypeError, not a NoMethodError from fetch */
         int cargs = ast_args(nt, &mnode, 1);
@@ -9836,7 +9861,8 @@ static int transform_bang_walk(Compiler *c, int id, int recv, int late) {
   int walk = blk;
   nt_node_set_ref(nt, walk, "parameters", bparams);
   nt_node_set_ref(nt, walk, "body", te_stmts1(nt, tf_walk_step(nt, &w, bval, walk)));
-  int st[7], ns = 0;
+  int st[8], ns = 0;
+  if (!nt_safe_nav(nt, id)) st[ns++] = tf_missing_guard(nt, w.h, nm, -1);
   /* (a frozen receiver raises before the block runs: clear raises
      FrozenError as the bang form does, and runs only then) */
   int fz = nt_new_node(nt, "IfNode");

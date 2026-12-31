@@ -19030,7 +19030,9 @@ static int emit_boxed_hash_face(Compiler *c, int id, int recv, const char *name,
     return 1;
   }
   if (!ty_poly_hash_face_name(name) || g_argov.n >= MAX_ARG_OVERRIDE || cls_value_owns_name(c, id, name)) return 0;
-  if (argc > 0 && is_transform_keys_family(name)) return 0;
+  /* Keep the actual arguments for a missing receiver. No positional
+     argument belongs to the transform_values block walk. */
+  if (argc > 0 && (is_transform_keys_family(name) || is_hash_transform(name))) return 0;
   /* (the program's == may change the Hash: the walk is over the Hash itself, no general copy) */
   int key = sp_streq(name, "key"), boxed = repr_of(c, id).kind == RK_BOXED;
   if (g_cgp.prim_eq_open && argc == 1 && (key ? boxed : is_value_query(name)) && nt_kind(c->nt, argv[0]) != NK_SplatNode &&
