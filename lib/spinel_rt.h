@@ -13524,7 +13524,6 @@ typedef struct { sp_RbVal lim; } sp_enum_cmp_raise_cap;
 void sp_enum_cmp_raise_scan(void *p);
 void sp_enum_cmp_raise_gen(sp_Fiber *f);
 sp_Enumerator *sp_enum_upto_cmp_raise(sp_RbVal recv, sp_RbVal lim, int up);
-sp_Enumerator *sp_enum_int_cmp_raise_lazy(sp_RbVal lim);
 /* Lazy stepping for a blockless #each over an endless integer range: rather
    than materialize (impossible -- sp_enum_items_from raises RangeError), yield
    first, first+step, ... forever through the fiber-generator path, so #next /

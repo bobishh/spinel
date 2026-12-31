@@ -1,0 +1,19 @@
+:created
+NoMethodError
+undefined method '>' for an instance of Complex
+:created
+NoMethodError
+undefined method '<' for an instance of Complex
+:created
+1
+:created
+2
+:created
+ArgumentError
+comparison of Integer with String failed
+:created
+ArgumentError
+comparison of Integer with String failed
+:created
+NoMethodError
+undefined method '<' for an instance of Complex

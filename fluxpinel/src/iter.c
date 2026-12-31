@@ -1189,9 +1189,7 @@ static int fx_int_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
   /* a blockless upto or downto: the Enumerator of the runtime, which walks
      a long span lazily and reads a Float or a Bignum limit */
   if (!blk && argc == 1 && (FX_IS("upto") || FX_IS("downto"))) {
-    int up = name[0] == 'u';
-    sp_Range rng = sp_range_new_step(r.v.i, sp_int_step_lim(argv[0], up), 0, up ? 1 : -1);
-    *out = sp_box_obj(sp_int_step_enum(rng, r.v.i, name, argv[0]), SP_BUILTIN_ENUMERATOR);
+    *out = sp_poly_upto_enum(r, argv[0], name[0] == 'u');
     return 1;
   }
   sp_int from = r.v.i, to, step = 1;

@@ -25653,28 +25653,33 @@ sp_Enumerator *sp_enum_raise_lazy(const char *cls, const char *msg) {
   sp_pending_exc_flags &= ~8;
   return sp_Enumerator_new_gen(sp_enum_raise_gen, cap, sp_box_nil());
 }
-void sp_enum_cmp_raise_gen(sp_Fiber *f) {
-  sp_enum_cmp_raise_cap *cap = (sp_enum_cmp_raise_cap *)f->user_data;
+/* Integer#upto and #downto compare only when the Enumerator is read.
+   Its size and the size of a walk built on it use the same comparison. */
+typedef struct { sp_RbVal recv, lim; int up; } sp_upto_cmp_cap;
+static void sp_upto_cmp_scan(void *p) {
+  sp_upto_cmp_cap *cap = (sp_upto_cmp_cap *)p;
+  sp_mark_rbval(cap->recv);
+  sp_mark_rbval(cap->lim);
+}
+static void sp_upto_cmp_raise(const sp_upto_cmp_cap *cap) {
+  if (cap->lim.tag == SP_TAG_OBJ && cap->lim.cls_id == SP_BUILTIN_COMPLEX)
+    sp_walk_complex_limit(cap->recv, cap->lim, cap->up);
   sp_raise_cls("ArgumentError", sp_sprintf("comparison of Integer with %s failed", sp_poly_cmp_err_repr(cap->lim)));
 }
-sp_Enumerator *sp_enum_int_cmp_raise_lazy(sp_RbVal lim) {
-  SP_GC_ROOT_RBVAL(lim);
-  sp_enum_cmp_raise_cap *cap = (sp_enum_cmp_raise_cap *)sp_gc_alloc(sizeof *cap, NULL, sp_enum_cmp_raise_scan);
-  SP_GC_ROOT(cap);
-  cap->lim = lim;
-  return sp_Enumerator_new_gen(sp_enum_cmp_raise_gen, cap, sp_box_nil());
+void sp_enum_cmp_raise_gen(sp_Fiber *f) {
+  sp_upto_cmp_raise((const sp_upto_cmp_cap *)f->user_data);
 }
-/* ...a blockless upto's or downto's, named for the call; its #size, and that of one made over it,
-   raises as the walk does */
 static sp_int sp_enum_cmp_raise_size(void *p, sp_int argc, sp_int *args) {
   (void)argc; (void)args;
-  sp_enum_cmp_raise_cap *cap = (sp_enum_cmp_raise_cap *)p;
-  sp_raise_cls("ArgumentError", sp_sprintf("comparison of Integer with %s failed", sp_poly_cmp_err_repr(cap->lim)));
+  sp_upto_cmp_raise((const sp_upto_cmp_cap *)p);
   return 0;
 }
 sp_Enumerator *sp_enum_upto_cmp_raise(sp_RbVal recv, sp_RbVal lim, int up) {
   SP_GC_ROOT_RBVAL(recv); SP_GC_ROOT_RBVAL(lim);
-  sp_Enumerator *e = sp_enum_int_cmp_raise_lazy(lim);
+  sp_upto_cmp_cap *cap = (sp_upto_cmp_cap *)sp_gc_alloc(sizeof *cap, NULL, sp_upto_cmp_scan);
+  SP_GC_ROOT(cap);
+  cap->recv = recv; cap->lim = lim; cap->up = up;
+  sp_Enumerator *e = sp_Enumerator_new_gen(sp_enum_cmp_raise_gen, cap, sp_box_nil());
   SP_GC_ROOT(e);
   sp_RbVal size = sp_box_proc(sp_proc_new((void *)sp_enum_cmp_raise_size, e->gen_cap, sp_gc_mark));
   sp_gc_wb((void *)e);
@@ -25766,8 +25771,8 @@ static sp_bool sp_enum_size_raises(const sp_Enumerator *e) {
 void sp_enum_raise_size_ck(const sp_Enumerator *e) {
   if (!sp_enum_size_raises(e)) return;
   if (e->gen == sp_enum_cmp_raise_gen) {
-    const sp_enum_cmp_raise_cap *cap = (const sp_enum_cmp_raise_cap *)e->gen_cap;
-    sp_raise_cls("ArgumentError", sp_sprintf("comparison of Integer with %s failed", sp_poly_cmp_err_repr(cap->lim)));
+    sp_upto_cmp_raise((const sp_upto_cmp_cap *)e->gen_cap);
+    return;
   }
   const sp_enum_raise_cap *cap = (const sp_enum_raise_cap *)e->gen_cap;
   sp_raise_cls(cap->cls, cap->msg);
