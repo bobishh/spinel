@@ -813,7 +813,7 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
       return fx_hash_filtered(sp_poly_as_poly_poly_hash(e->source), k == 3, 0, FX_IS("each") ? NULL : &i, blk, out);
     acc = sp_PolyArray_new();
     while (fx_seq_next(&s, &v)) {
-      y = FX_IS("each") ? fx_y1(blk, v) : fx_y2(blk, v, memo ? argv[0] : sp_box_int(i++));
+      y = FX_IS("each") ? fx_y1(blk, v) : fx_y2(blk, sp_yield_one(v), memo ? argv[0] : sp_box_int(i++));
       FX_STOP();
       fx_collect(k, acc, v, y);
     }
@@ -859,7 +859,7 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
       (FX_IS("with_index") && (argc == 0 || (argc == 1 && argv[0].tag == SP_TAG_INT)))) {
     sp_int from = argc == 1 ? argv[0].v.i : 0;
     for (sp_int i = from; fx_seq_next(&s, &v); i++) {
-      y = fx_y2(blk, v, sp_box_int(i));
+      y = fx_y2(blk, sp_yield_one(v), sp_box_int(i));
       fx_seq_reply(&s, y);
       FX_STOP();
     }
@@ -889,7 +889,7 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
   }
   if (argc == 1 && FX_IS("each_with_object")) {
     sp_RbVal memo = argv[0];
-    while (fx_seq_next(&s, &v)) { fx_y2(blk, v, memo); FX_STOP(); }
+    while (fx_seq_next(&s, &v)) { fx_y2(blk, sp_yield_one(v), memo); FX_STOP(); }
     *out = memo;
     return 1;
   }
