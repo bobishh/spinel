@@ -5359,7 +5359,8 @@ static int emit_str_mutator_call(Compiler *c, int id, Buf *b, const NodeTable *n
           else if (late) buf_printf(b, "const char *_t%d = sp_String_cstr(_t%d); (void)_t%d; ", tob, tsb, tob);
           if (sb_nil_nc || sb_same_ok)
             buf_printf(b, "int _t%d = !sp_str_eq(_t%d, _t%d)%s; ", tchg, tob, tnb, match);
-          if (sb_same_ok) buf_printf(b, "if (_t%d) ", tchg);
+          /* A missed substitution leaves the original coderange intact. */
+          if (sb_same_ok || (sub_blk && sb_nil_nc)) buf_printf(b, "if (_t%d) ", tchg);
           buf_printf(b, "%s(_t%d, _t%d); ", sb_enc ? "sp_String_set_bin_enc" : "sp_String_set_bin", tsb, tnb);
           free(nbB.p);
           /* (one representation: a bang answers its receiver, the String the
@@ -17210,8 +17211,10 @@ static void emit_face_str_bang(Compiler *c, int id, unsigned own, Buf *b) {
      (`@s.chomp!(@s = +"b")`), and the bang changes the String it read,
      not what the variable holds after. */
   int tbox = ++g_tmp;
-  buf_printf(b, "sp_RbVal _t%d = sp_poly_str_become%s(_t%d, _t%d); ",
-             tbox, (own & PF_ENC) ? "_enc" : "", tvb, tnb);
+  buf_printf(b, "sp_RbVal _t%d = ", tbox);
+  if (nil_nc && is_substitution_bang(bang) && nt_ref(nt, id, "block") >= 0)
+    buf_printf(b, "!_t%d ? _t%d : ", tchg, tvb);
+  buf_printf(b, "sp_poly_str_become%s(_t%d, _t%d); ", (own & PF_ENC) ? "_enc" : "", tvb, tnb);
   if (!boxed && nil_nc) buf_printf(b, "_t%d ? sp_poly_unbox_s(_t%d) : NULL; })", tchg, tbox);
   else if (!boxed) buf_printf(b, "sp_poly_unbox_s(_t%d); })", tbox);
   else if (nil_nc) buf_printf(b, "_t%d ? _t%d : sp_box_nil(); })", tchg, tbox);

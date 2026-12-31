@@ -571,7 +571,9 @@ static inline sp_String*sp_String_new_unfrozen(const char*s){
   int64_t len=(int64_t)sp_str_byte_len(s);
   int a7=(len==0)||sp_str_is_ascii7(s);
   int ascii_name=sp_str_ascii_name(s);
+  int unchecked=sp_str_coderange_unknown(s);
   sp_String*r=sp_String_new_inline_len(s,len);
+  r->coderange_unknown=unchecked;
   r->ascii_name=ascii_name;
   if(bin){r->binary=1;sp_fd_publish(r);}
   if(a7)sp_fd_mark_ascii7(r);
@@ -585,6 +587,12 @@ static inline sp_String*sp_String_new_unfrozen(const char*s){
 enum { SP_STR_UTF8 = 0, SP_STR_BINARY = 1, SP_STR_US_ASCII = 2 };
 static inline int sp_str_encoding_mode_of(const char *s) {
   return sp_str_is_binary(s) ? SP_STR_BINARY : sp_str_ascii_name(s) ? SP_STR_US_ASCII : SP_STR_UTF8;
+}
+/* A literal search with different encodings checks the subject's
+   coderange even if the search misses. A regexp has no literal here. */
+static inline void sp_str_subst_coderange(const char *subject, const char *literal) {
+  if (literal && sp_str_encoding_mode_of(subject) != sp_str_encoding_mode_of(literal))
+    sp_str_coderange_checked(subject);
 }
 static inline void sp_str_retag(sp_String *s, int mode, int previous, int ascii) {
   if (previous != mode)
