@@ -198,6 +198,20 @@ int sp_str_bytesplice_check(const char*s,sp_int*start,sp_int*len,const char*val,
 int sp_str_ascii_only(const char*s);
 int sp_str_enc_step(int state, const char *acc, size_t acc_len, const char *part, size_t part_len, int part_bin);
 char *sp_str_bin_cat_like(const char *s, const char *rep, char *r);   /* a substitution's result, as s + rep */
+/* Array#join starts in the encoding of its first string (even if empty)
+   or US-ASCII for a scalar or nested array. Once a high byte is written
+   that encoding is binding. Never rescan the accumulated prefix. */
+static inline void sp_join_enc_step(int *mode, int *high, const char *part, size_t len,
+                                    int encoding, int ascii) {
+  if (!len || ascii || (*high && encoding == *mode) || sp_bytes_all_ascii(part, len)) return;
+  if (*high) {
+    static const char *const names[] = { "UTF-8", "BINARY (ASCII-8BIT)", "US-ASCII" };
+    sp_raise_cls("Encoding::CompatibilityError",
+                 sp_sprintf("incompatible character encodings: %s and %s", names[*mode], names[encoding]));
+  }
+  *mode = encoding;
+  *high = 1;
+}
 /* the common step inline: a part in the encoding so far keeps it */
 static inline int sp_str_enc_step_i(int state, const char *acc, size_t acc_len, const char *part, size_t part_len, int part_bin) {
   if (state == part_bin) return state;

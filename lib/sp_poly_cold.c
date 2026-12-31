@@ -6132,30 +6132,6 @@ SP_COLD void sp_raise_frozen_obj(sp_RbVal v, const char *what) {
   sp_raise_cls("FrozenError", msg);
 }
 
-/* Incremental O(1)-amortized encoding compatibility step for join: tracks
-   whether any accumulated byte was >= 0x80 so mixed encodings never rescan
-   the already-joined prefix. Exact semantic match for sp_str_enc_step. */
-static inline void sp_join_enc_step(int *st, int *acc_non_ascii,
-                                    const char *part, size_t part_len,
-                                    int part_bin, int part_known_ascii7) {
-  if (part_len == 0) return;
-  if (*st < 0) {
-    *st = part_bin;
-    if (!part_known_ascii7 && !sp_bytes_all_ascii(part, part_len)) *acc_non_ascii = 1;
-    return;
-  }
-  if (part_bin == *st) {
-    if (!*acc_non_ascii && !part_known_ascii7 && !sp_bytes_all_ascii(part, part_len))
-      *acc_non_ascii = 1;
-    return;
-  }
-  if (!part_known_ascii7 && !sp_bytes_all_ascii(part, part_len)) {
-    if (*acc_non_ascii) sp_str_enc_incompatible(*st);
-    *st = part_bin;
-    *acc_non_ascii = 1;
-  }
-}
-
 /* What the #to_str of e, an object of a class of the program's, gives a join: one it defines, or one of its
    method_missing; NULL for none */
 static const char *sp_join_to_str(sp_RbVal e) {
@@ -6190,15 +6166,11 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
   if (n == 0) {
     char *r = sp_str_alloc(0);
     sp_str_mark_ascii7(r);
-    return r;
+    return sp_str_apply_encoding(r, SP_STR_US_ASCII);
   }
   size_t sl = sep ? sp_str_byte_len(sep) : 0;
-  int sep_bin = sl > 0 ? sp_str_is_binary(sep) : 0;
+  int sep_mode = sl > 0 ? sp_str_encoding_mode_of(sep) : 0;
   int sep_a7 = sl == 0 ? 1 : (sp_str_is_ascii7(sep) || sp_bytes_all_ascii(sep, sl));
-  /* An ASCII-only binary separator never promotes a leading-nil join to BINARY
-     (CRuby: `[nil, 1].join("a".b)` is US-ASCII, not BINARY); only a non-ASCII
-     binary separator does. */
-  int sep_enc_bin = sep_a7 ? 0 : sep_bin;
 
   /* Fast two-pass path when every element is a String handle, Integer, or nil:
      pre-sum exact output bytes and check encoding compatibility incrementally,
@@ -6207,22 +6179,23 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
      reopens a builtin's #to_s, which an element converts through below. */
   if (!sp_builtin_display_fn) {
     size_t total = 0;
-    int st = -1;
+    int st = SP_STR_US_ASCII;
     int acc_non_ascii = 0;
     int fast_ok = 1;
     for (sp_int i = 0; i < n; i++) {
       if (i > 0 && sl > 0) {
-        sp_join_enc_step(&st, &acc_non_ascii, sep, sl, sep_enc_bin, sep_a7);
+        sp_join_enc_step(&st, &acc_non_ascii, sep, sl, sep_mode, sep_a7);
         if (total > SIZE_MAX - sl) sp_oom_die();
         total += sl;
       }
       sp_RbVal e = a->data[i];
       if (e.tag == SP_TAG_OBJ && e.cls_id == SP_BUILTIN_STRBUF) {
         sp_String *ss = (sp_String *)e.v.p;
-        if (ss && ss->len > 0) {
+        if (ss) {
           size_t el = (size_t)ss->len;
+          if (i == 0) st = sp_str_encoding_mode_of(ss->data);
           sp_join_enc_step(&st, &acc_non_ascii, ss->data, el,
-                           sp_str_is_binary(ss->data), sp_str_is_ascii7(ss->data));
+                           sp_str_encoding_mode_of(ss->data), sp_str_is_ascii7(ss->data));
           if (total > SIZE_MAX - el) sp_oom_die();
           total += el;
         }
@@ -6230,7 +6203,6 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
         sp_int iv = e.v.i;
         uint64_t u = iv < 0 ? (uint64_t)(-(iv + 1)) + 1 : (uint64_t)iv;
         size_t nd = (size_t)sp_u64_ndigits(u) + (iv < 0);
-        if (st < 0) st = 0;
         if (total > SIZE_MAX - nd) sp_oom_die();
         total += nd;
       } else if (e.tag == SP_TAG_NIL) {
@@ -6262,9 +6234,8 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
           sp_u64_write_back(p, u);
         }
       }
-      if (st == 1 && total > 0) sp_str_mark_binary(r);
       if (!acc_non_ascii) sp_str_mark_ascii7(r);
-      return r;
+      return sp_str_apply_encoding(r, st);
     }
   }
 
@@ -6292,7 +6263,7 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
     int64_t est = (int64_t)n <= (1 << 24) / per ? (int64_t)n * per : (1 << 24);
     if (est > s->cap) sp_fd_grow(s, est);
   }
-  int st = -1;   /* the joined encoding, part by part (sp_join_enc_step) */
+  int st = SP_STR_US_ASCII;   /* the joined encoding, part by part (sp_join_enc_step) */
   int acc_non_ascii = 0;
   const char *part = NULL;
   SP_GC_ROOT_STR(part);
@@ -6301,10 +6272,9 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
       const char *cur_sep = sep_hdl ? sep_hdl->data : sep;
       size_t cur_sl = sep_hdl ? (size_t)sep_hdl->len : sl;
       if (cur_sl > 0) {
-        int cur_bin = sep_hdl ? sp_str_is_binary(cur_sep) : sep_bin;
+        int cur_mode = sep_hdl ? sp_str_encoding_mode_of(cur_sep) : sep_mode;
         int cur_a7 = sep_hdl ? (sp_str_is_ascii7(cur_sep) || sp_bytes_all_ascii(cur_sep, cur_sl)) : sep_a7;
-        int cur_enc_bin = cur_a7 ? 0 : cur_bin;
-        sp_join_enc_step(&st, &acc_non_ascii, cur_sep, cur_sl, cur_enc_bin, cur_a7);
+        sp_join_enc_step(&st, &acc_non_ascii, cur_sep, cur_sl, cur_mode, cur_a7);
         sp_fd_append_len(s, cur_sep, (int64_t)cur_sl);   /* byte-exact: a separator may hold a NUL */
       }
     }
@@ -6320,7 +6290,7 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
       const char *us = sp_strface_b_box(sp_builtin_display_fn(e, 0, &found));
       if (found && us) {
         size_t ul = sp_str_byte_len(us);
-        sp_join_enc_step(&st, &acc_non_ascii, us, ul, sp_str_is_binary(us), sp_str_is_ascii7(us));
+        sp_join_enc_step(&st, &acc_non_ascii, us, ul, sp_str_encoding_mode_of(us), sp_str_is_ascii7(us));
         sp_fd_append_len(s, us, (int64_t)ul);
         continue;
       }
@@ -6329,7 +6299,7 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
       if (found && e.tag == SP_TAG_OBJ && e.cls_id == SP_BUILTIN_OBJECT) {
         const char *fs = sp_obj_to_s_fallback(e);
         size_t fl = sp_str_byte_len(fs);
-        sp_join_enc_step(&st, &acc_non_ascii, fs, fl, sp_str_is_binary(fs), sp_str_is_ascii7(fs));
+        sp_join_enc_step(&st, &acc_non_ascii, fs, fl, sp_str_encoding_mode_of(fs), sp_str_is_ascii7(fs));
         sp_fd_append_len(s, fs, (int64_t)fl);
         continue;
       }
@@ -6339,16 +6309,16 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
       char ibuf[24];
       char *end = sp_w_int(ibuf, e.v.i);
       size_t il = (size_t)(end - ibuf);
-      if (st < 0) st = 0;
       sp_fd_append_len(s, ibuf, (int64_t)il);
       continue;
     }
     if (e.tag == SP_TAG_OBJ && e.cls_id == SP_BUILTIN_STRBUF) {
       sp_String *ss = (sp_String *)e.v.p;
-      if (ss && ss->len > 0) {
+      if (ss) {
         size_t el = (size_t)ss->len;
+        if (i == 0) st = sp_str_encoding_mode_of(ss->data);
         sp_join_enc_step(&st, &acc_non_ascii, ss->data, el,
-                         sp_str_is_binary(ss->data), sp_str_is_ascii7(ss->data));
+                         sp_str_encoding_mode_of(ss->data), sp_str_is_ascii7(ss->data));
         sp_fd_append_len(s, ss->data, (int64_t)el);
       }
       continue;
@@ -6394,7 +6364,7 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
       size_t plen = sp_str_byte_len(part);
       if (plen > 0) {
         sp_join_enc_step(&st, &acc_non_ascii, part, plen,
-                         sp_str_is_binary(part), sp_str_is_ascii7(part));
+                         sp_str_encoding_mode_of(part), sp_str_is_ascii7(part));
         sp_fd_append_len(s, part, (int64_t)plen);
       }
     }
