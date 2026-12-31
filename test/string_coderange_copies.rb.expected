@@ -14,3 +14,5 @@ nil
 [240, 159, 153, 130]
 nil
 bad replacement
+[97]
+ArgumentError

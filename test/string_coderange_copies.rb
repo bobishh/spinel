@@ -32,3 +32,15 @@ miss(fresh.force_encoding("ASCII-8BIT"), "a")
 miss(fresh.force_encoding("ASCII-8BIT"), "a".b)
 miss(fresh, "a".b)
 miss(fresh, "a")
+
+def retag(bytes)
+  s = [bytes].pack("H*").force_encoding("UTF-8")
+  s.force_encoding("ASCII-8BIT")
+  s.scrub("é".b)
+  s.force_encoding("UTF-8")
+  p s.scrub("\x80").bytes
+rescue => e
+  p e.class
+end
+retag("61")
+retag("c3a9")

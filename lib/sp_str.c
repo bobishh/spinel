@@ -3069,6 +3069,9 @@ const char *sp_str_scrub(const char *s, const char *repl) {
   int checked = repl && sp_str_coderange_unknown(s);
   if (checked) sp_str_scrub_check(repl, sp_str_is_binary(s));
   if (sp_str_scrub_copy_only(s)) {
+    /* A scan of previously unchecked binary bytes can establish a
+       seven-bit coderange, which survives a later force_encoding. */
+    if (sp_str_coderange_unknown(s)) (void)sp_str_ascii_only(s);
     sp_str_coderange_checked(s);
     return sp_str_dup(s);
   }
