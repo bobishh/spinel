@@ -1,4 +1,4 @@
-name: Scrub and Fluxpinel setbyte gate
+name: Scrub and Fluxpinel after setbyte conversion
 on:
   push:
     branches: [gate-focused]
@@ -12,14 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "52c63cfa832223baf245204dc8340a4c200cb502"
+      BASE: "a7cad85d9ccfb0e4130e094924a77aae3cd46de6"
     strategy:
       fail-fast: false
       matrix:
         include:
           - branch: scrub-repl-encoding
-            head: "3684a963d077d09a924cf361047f3ac6be7ac594"
-            tree: "5e9de4b2c9345556208aa9c5541e933e99ff1388"
+            head: "9967c7091e59e22d7baca96da271c7e5956c6a15"
+            tree: "a24e994304353f1df229062ae68a8163089acbc1"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
