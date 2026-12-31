@@ -9907,6 +9907,12 @@ static void transform_bang_splice(Compiler *c, int id, int late) {
   NodeTable *nt = (NodeTable *)c->nt;
   const char *nm = nt_str(nt, id, "name");
   int recv = nt_ref(nt, id, "receiver");
+  /* A call that will fail the count check has no Hash to splice back.
+     Leave the original method and operands for the arity guard. */
+  int count;
+  (void)nt_call_args(nt, id, &count);
+  if (count > (sp_streq(nm, "transform_keys!") ? 1 : 0) &&
+      !nt_args_has_splat(nt, nt_ref(nt, id, "arguments"))) return;
   int base0 = nt->count;
   /* `(a; h).transform_values!(&b)`: the statements before the last run
      once, ahead of the call, which takes the last as its receiver

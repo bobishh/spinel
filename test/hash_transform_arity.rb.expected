@@ -1,0 +1,12 @@
+value
+ArgumentError
+key
+extra
+ArgumentError
+{"a" => 1, "b" => 2}
+value
+NoMethodError
+key
+extra
+NoMethodError
+nil
