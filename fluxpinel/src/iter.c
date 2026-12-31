@@ -231,6 +231,25 @@ static sp_RbVal fx_seq_yield(const FxSeq *s, const FxBlock *b, sp_RbVal v) {
   return fx_y1(b, v);
 }
 
+/* A generator's y.yield answers the block's value. On a jump, close
+   the suspended walk so its ensure runs without consuming our jump. */
+static void fx_seq_reply(const FxSeq *s, sp_RbVal answer) {
+  if (!s->walk) return;
+  if (L.ctl == FX_CTL_NONE) {
+    sp_poly_walk_feed(s->src, answer);
+    return;
+  }
+  FxCtl ctl = L.ctl;
+  sp_RbVal value = L.ctl_val;
+  SP_GC_ROOT_RBVAL(value);
+  const void *target = L.ctl_target;
+  L.ctl = FX_CTL_NONE;
+  FX_SWITCH(sp_poly_walk_close(s->src));
+  L.ctl = ctl;
+  L.ctl_val = value;
+  L.ctl_target = target;
+}
+
 static sp_RbVal fx_pair(sp_RbVal a, sp_RbVal b) {
   SP_GC_ROOT_RBVAL(a);
   SP_GC_ROOT_RBVAL(b);
@@ -797,7 +816,8 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
   }
   if (argc == 0 && (FX_IS("each") || FX_IS("each_entry") || (fx_is_hash(r) && FX_IS("each_pair")))) {
     while (fx_seq_next(&s, &v)) {
-      if (FX_IS("each_entry")) fx_y1(blk, v); else fx_seq_yield(&s, blk, v);
+      y = FX_IS("each_entry") ? fx_y1(blk, v) : fx_seq_yield(&s, blk, v);
+      fx_seq_reply(&s, y);
       FX_STOP();
     }
     /* each_entry is a method of Enumerable: it answers its receiver, an
@@ -833,7 +853,11 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
   if ((argc == 0 && FX_IS("each_with_index")) ||
       (FX_IS("with_index") && (argc == 0 || (argc == 1 && argv[0].tag == SP_TAG_INT)))) {
     sp_int from = argc == 1 ? argv[0].v.i : 0;
-    for (sp_int i = from; fx_seq_next(&s, &v); i++) { fx_y2(blk, v, sp_box_int(i)); FX_STOP(); }
+    for (sp_int i = from; fx_seq_next(&s, &v); i++) {
+      y = fx_y2(blk, v, sp_box_int(i));
+      fx_seq_reply(&s, y);
+      FX_STOP();
+    }
     *out = fx_walk_answer(r, s.src);
     return 1;
   }
