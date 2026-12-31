@@ -4583,9 +4583,12 @@ static int emit_value_fill(Compiler *c, int recv, const int *argv, int argc,
       /* a length that is nil at run time -- boxed, or a nullable Integer
          slot -- is "to the end" as the literal one is */
       buf_printf(b, " { sp_oint _tl = ");
-      if (repr_of(c, argv[2]).kind == RK_BOXED) { buf_puts(b, "sp_array_fill_offset_arg("); emit_expr(c, argv[2], b); buf_puts(b, ", 0)"); }
-      else if (repr_of(c, argv[2]).big) { buf_puts(b, "sp_oint_of(sp_poly_arg_int_chk(sp_box_bigint("); emit_expr(c, argv[2], b); buf_puts(b, ")))"); }
-      else emit_oint_expr(c, argv[2], TY_INT, b);
+      Repr length = repr_of(c, argv[2]);
+      if (length.as_ty == TY_INT && length.kind != RK_BOXED && !length.big)
+        emit_oint_expr(c, argv[2], TY_INT, b);
+      else {
+        buf_puts(b, "sp_array_fill_offset_arg("); emit_boxed(c, argv[2], b); buf_puts(b, ", 0)");
+      }
       emit_fill_end(b, ts, tn);
     }
     emit_fill_stores(b, fk, fsfx, t, ts, tn, tv, ti);
