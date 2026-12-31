@@ -304,6 +304,39 @@ static void fx_hash_proc_scan(void *p) {
   sp_mark_rbval(((FxHashProc *)p)->hash);
 }
 
+/* Hash filters also serve their stored Enumerators. with_index yields
+   the pair and its index where each yields the key and the value. */
+static int fx_hash_filtered(sp_PolyPolyHash *h, int sel, int tv, sp_int *index, const FxBlock *blk, sp_RbVal *out) {
+  sp_RbVal v = sp_box_nil(), y = sp_box_nil();
+  SP_GC_ROOT_RBVAL(v);
+  SP_GC_ROOT_RBVAL(y);
+  /* Keep the stored hashes and identity mode, but drop the default. */
+  sp_PolyPolyHash *o = fx_hash_dup(h);
+  SP_GC_ROOT(o);
+  o->dproc = NULL;
+  o->dproc_self = NULL;
+  o->default_v = sp_box_nil();
+  sp_int gone = 0;
+  for (sp_int i = 0; i < o->len; i++) {
+    sp_int slot = o->order[i];
+    v = o->vals[slot];
+    if (index) y = fx_y2(blk, fx_pair(o->keys[slot], v), sp_box_int((*index)++));
+    else y = tv ? fx_y1(blk, v) : fx_y2(blk, o->keys[slot], v);
+    if (L.ctl != FX_CTL_NONE) { *out = sp_box_nil(); return 1; }
+    if (tv) {
+      sp_gc_wb(o);
+      o->vals[slot] = y;
+    } else if (sp_poly_truthy(y) != sel) {
+      o->occ[slot] = FALSE;
+      gone++;
+    }
+  }
+  if (gone) fx_hash_compact_in_place(o, 0);
+  if (gone > o->len) o = fx_hash_dup(o);
+  *out = fx_hash_box(o);
+  return 1;
+}
+
 /* The builtin [], as CRuby's Hash#to_proc calls it: a subclass's own [] is not sent. */
 static int fx_hash_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, const FxBlock *blk, sp_RbVal *out);
 static sp_RbVal fx_hash_proc_step(void *ctx, int argc, sp_RbVal *argv) {
@@ -876,32 +909,7 @@ static int fx_hash_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, 
     *out = bangname && sp_poly_size_n(r, &(sp_bool){0}) == n0 ? sp_box_nil() : r;
     return 1;
   }
-  if (argc == 0 && (sel || rej || tv)) {
-    /* Keep the stored hashes and identity mode, but drop the default. */
-    sp_PolyPolyHash *o = fx_hash_dup(h);
-    SP_GC_ROOT(o);
-    o->dproc = NULL;
-    o->dproc_self = NULL;
-    o->default_v = sp_box_nil();
-    sp_int gone = 0;
-    for (sp_int i = 0; i < o->len; i++) {
-      sp_int slot = o->order[i];
-      v = o->vals[slot];
-      y = tv ? fx_y1(blk, v) : fx_y2(blk, o->keys[slot], v);
-      if (L.ctl != FX_CTL_NONE) { *out = sp_box_nil(); return 1; }
-      if (tv) {
-        sp_gc_wb(o);
-        o->vals[slot] = y;
-      } else if (sp_poly_truthy(y) != sel) {
-        o->occ[slot] = FALSE;
-        gone++;
-      }
-    }
-    if (gone) fx_hash_compact_in_place(o, 0);
-    if (gone > o->len) o = fx_hash_dup(o);
-    *out = fx_hash_box(o);
-    return 1;
-  }
+  if (argc == 0 && (sel || rej || tv)) return fx_hash_filtered(h, sel, tv, NULL, blk, out);
   if (argc == 0 && tk) {
     sp_PolyPolyHash *o = sp_PolyPolyHash_new();
     SP_GC_ROOT(o);

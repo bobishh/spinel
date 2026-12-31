@@ -613,7 +613,8 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
      (#<Enumerator: {a: 1}:each>); a Range with no end, or with an infinite
      Float end, gives the endless generator of the runtime, read only as
      far as first(n) or next pulls it. The Array arms are in array.c. */
-  int hash_each = fx_is_hash(r) && (FX_IS("each_pair") || FX_IS("each_key") || FX_IS("each_value"));
+  int hash_each = fx_is_hash(r) && (FX_IS("each_pair") || FX_IS("each_key") || FX_IS("each_value") ||
+                                     FX_IS("each_entry") || FX_IS("reverse_each"));
   if (argc == 0 && (FX_IS("each") || FX_IS("each_with_index") || hash_each) && (fx_is_hash(r) || fx_is_range(r))) {
     SP_GC_ROOT_RBVAL(r);
     if (fx_is_hash(r)) {
@@ -643,7 +644,8 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
     SP_GC_ROOT_RBVAL(r);
     sp_int n = sp_poly_arg_int_chk(argv[0]);
     int cons = FX_IS("each_cons");
-    sp_Enumerator *res = sp_poly_regroup(r, n, cons);
+    sp_Enumerator *res = fx_is_hash(r) ? (cons ? sp_Enumerator_new_cons(r, n) : sp_Enumerator_new_slices(r, n))
+                                       : sp_poly_regroup(r, n, cons);
     SP_GC_ROOT(res);
     if (r.tag == SP_TAG_OBJ && r.cls_id == SP_BUILTIN_ENUMERATOR && r.v.p)
       fx_regroup_size_attach(res, (sp_Enumerator *)r.v.p, n, cons);
@@ -673,9 +675,9 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
     *out = sp_box_obj(e, SP_BUILTIN_ENUMERATOR);
     return 1;
   }
-  /* reverse_each with no block on a Hash or a Range; the Array arm is in
+  /* reverse_each with no block on a Range; the Array arm is in
      array.c */
-  if ((fx_is_hash(r) || fx_is_range(r)) && argc == 0 && FX_IS("reverse_each")) {
+  if (fx_is_range(r) && argc == 0 && FX_IS("reverse_each")) {
     SP_GC_ROOT_RBVAL(r);
     sp_PolyArray *a = fx_seq_array(r);
     SP_GC_ROOT(a);
@@ -704,8 +706,9 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
   if (argc == 0 && fx_blockless(r, name, out)) return 1;
   if (argc != 0 || !fx_collector_kind(name) || (!fx_is_array(r) && !fx_is_hash(r) && !fx_is_range(r))) return 0;
   SP_GC_ROOT_RBVAL(r);
-  if ((FX_IS("map") || FX_IS("collect")) && !fx_is_range(r)) {
-    sp_Enumerator *e = sp_enum_ary_new(r, SP_ENUM_ARY_EACH, 0, FX_IS("map") ? SPL("map") : SPL("collect"));
+  if (((FX_IS("map") || FX_IS("collect")) && !fx_is_range(r)) ||
+      (fx_is_hash(r) && (FX_IS("select") || FX_IS("filter") || FX_IS("reject")))) {
+    sp_Enumerator *e = sp_enum_ary_new(r, SP_ENUM_ARY_EACH, 0, sp_sprintf("%s", name));
     *out = sp_box_obj(e, SP_BUILTIN_ENUMERATOR);
     return 1;
   }
@@ -805,6 +808,9 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
        (FX_IS("with_index") && (argc == 0 || (argc == 1 && argv[0].tag == SP_TAG_INT))) ||
        (memo && argc == 1))) {
     sp_int i = argc == 1 && !memo ? argv[0].v.i : 0;
+    const sp_Enumerator *e = r.v.p;
+    if (!memo && (k == 3 || k == 4) && fx_is_hash(e->source) && strcmp(e->meth, "find_all"))
+      return fx_hash_filtered(sp_poly_as_poly_poly_hash(e->source), k == 3, 0, FX_IS("each") ? NULL : &i, blk, out);
     acc = sp_PolyArray_new();
     while (fx_seq_next(&s, &v)) {
       y = FX_IS("each") ? fx_y1(blk, v) : fx_y2(blk, v, memo ? argv[0] : sp_box_int(i++));

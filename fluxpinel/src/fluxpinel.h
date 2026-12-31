@@ -1374,6 +1374,7 @@ static int fx_queue_delegate(sp_RbVal self, const char *name, int argc, sp_RbVal
 
 /* hash.c */
 static sp_RbVal fx_hash_box(sp_PolyPolyHash *h);
+static int fx_hash_filtered(sp_PolyPolyHash *h, int sel, int tv, sp_int *index, const FxBlock *blk, sp_RbVal *out);
 static sp_PolyPolyHash *fx_hash_dup(sp_PolyPolyHash *h);
 static void fx_block_parts(const pm_node_t *n, const pm_constant_id_list_t **locals, const pm_node_t **params,
                            const pm_node_t **body);
