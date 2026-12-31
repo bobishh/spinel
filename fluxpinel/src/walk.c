@@ -4394,6 +4394,7 @@ static sp_RbVal fx_range_make(sp_RbVal lo, sp_RbVal hi, int excl, int lit, const
     return sp_box_range(sp_range_new_o(first, last, excl));
   }
   if (lt == SP_TAG_INT && ht == SP_TAG_FLT) return sp_box_range(sp_range_new_fend(lo.v.i, hi.v.f, excl));
+  if (lt == SP_TAG_FLT && ht == SP_TAG_INT) return sp_box_frange(sp_frange_new_iend(lo.v.f, hi.v.i, excl, 0));
   if (lnum && hnum) {
     int om = (lt == SP_TAG_NIL ? SP_FRANGE_NO_BEGIN : lt == SP_TAG_INT ? SP_FRANGE_INT_BEGIN : 0) |
              (ht == SP_TAG_NIL ? SP_FRANGE_NO_END : ht == SP_TAG_INT ? SP_FRANGE_INT_END : 0);

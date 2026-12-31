@@ -15525,8 +15525,7 @@ static sp_RbVal sp_cold_range_new(sp_RbVal f, sp_RbVal l, sp_int x) {
     return sp_box_orange(sp_orange_new(f, l, x));
   }
   if (f.tag == SP_TAG_FLT || (fn && l.tag == SP_TAG_FLT))
-    return sp_box_frange(sp_frange_new_o(sp_poly_frange_bound(f, -HUGE_VAL), sp_poly_frange_bound(l, HUGE_VAL), x,
-                                         sp_poly_frange_bits(f, 1, 4) | sp_poly_frange_bits(l, 2, 8)));
+    return sp_box_frange(sp_frange_new_pend(sp_poly_frange_bound(f, -HUGE_VAL), l, x, sp_poly_frange_bits(f, 1, 4) | sp_poly_frange_bits(l, 2, 8)));
   return sp_box_range(sp_range_new_pend(sp_range_lo_bound(f), l, x));
 }
 /* Time.new with its arguments boxed (a Class value's `new`): none is the
@@ -30970,8 +30969,7 @@ sp_RbVal sp_range_new_box(sp_RbVal f, sp_RbVal l, sp_int x) {
     }
   }
   if (f.tag == SP_TAG_FLT || (fn && l.tag == SP_TAG_FLT))
-    return sp_box_frange(sp_frange_new_o(sp_poly_frange_bound(f, -HUGE_VAL), sp_poly_frange_bound(l, HUGE_VAL), x,
-                                         sp_poly_frange_bits(f, 1, 4) | sp_poly_frange_bits(l, 2, 8)));
+    return sp_box_frange(sp_frange_new_pend(sp_poly_frange_bound(f, -HUGE_VAL), l, x, sp_poly_frange_bits(f, 1, 4) | sp_poly_frange_bits(l, 2, 8)));
   return sp_box_range(sp_range_new_pend(sp_range_lo_bound(f), l, x));
 }
 

@@ -3932,17 +3932,17 @@ static SP_O0_INLINE SP_UNUSED sp_float sp_frange_first_v(sp_FloatRange r) { if (
 static SP_O0_INLINE SP_UNUSED sp_ofloat sp_frange_min_v(sp_FloatRange r) {
   if (r.omitted & SP_FRANGE_NO_BEGIN) sp_raise_cls("RangeError", "cannot get the minimum of beginless range");
   if (r.omitted & SP_FRANGE_RT_INT_BEGIN) sp_frange_int_bound_raise("min");
-  if (!(r.omitted & SP_FRANGE_NO_END) && (r.first > r.last || (r.first == r.last && r.excl))) return sp_ofloat_nil();
+  if (!(r.omitted & SP_FRANGE_NO_END) && sp_frange_end_cmp(r, r.first) < (r.excl ? 1 : 0)) return sp_ofloat_nil();
   return sp_ofloat_of(r.first);
 }
 static SP_O0_INLINE SP_UNUSED sp_float sp_frange_last_v(sp_FloatRange r) { if (r.omitted & SP_FRANGE_NO_END) sp_raise_cls("RangeError", "cannot get the last element of endless range"); if (r.omitted & SP_FRANGE_RT_INT_END) sp_frange_int_bound_raise("last"); return r.last; }
 static SP_O0_INLINE SP_UNUSED sp_ofloat sp_frange_max_v(sp_FloatRange r) {
   if (r.omitted & SP_FRANGE_NO_END) sp_raise_cls("RangeError", "cannot get the maximum of endless range");
   if (r.omitted & SP_FRANGE_RT_INT_END) sp_frange_int_bound_raise("max");
-  if (!(r.omitted & SP_FRANGE_NO_BEGIN) && r.first > r.last) return sp_ofloat_nil();
+  if (!(r.omitted & SP_FRANGE_NO_BEGIN) && sp_frange_end_cmp(r, r.first) < 0) return sp_ofloat_nil();
   /* an exclusive end CRuby checks next: a Float one has no greatest member */
   if (r.excl && !(r.omitted & SP_FRANGE_INT_END)) sp_raise_cls("TypeError", "cannot exclude non Integer end value");
-  if (r.excl && !(r.omitted & SP_FRANGE_NO_BEGIN) && r.first == r.last) return sp_ofloat_nil();
+  if (r.excl && !(r.omitted & SP_FRANGE_NO_BEGIN) && sp_frange_end_cmp(r, r.first) == 0) return sp_ofloat_nil();
   return sp_ofloat_of(sp_frange_max(r));
 }
 /* to_a: 1 for to_a, 2 for reverse_each, which starts from the end */
@@ -4384,7 +4384,8 @@ sp_PolyArray *sp_range_first_n_v(sp_Range r, sp_int n);
    (the literal 1.5..5) reads back as one, an open side raises or is nil. */
 static SP_O0_INLINE SP_UNUSED sp_RbVal sp_frange_box_bound(sp_FloatRange r, sp_ofloat x, int int_bit) {
   if (x.nil) return sp_box_nil();   /* an empty range's #max */
-  return (r.omitted & int_bit) ? sp_box_int((sp_int)x.v) : sp_box_float(x.v);
+  if (!(r.omitted & int_bit)) return sp_box_float(x.v);
+  return sp_box_int((int_bit & SP_FRANGE_INT_END) ? r.int_last : (sp_int)x.v);
 }
 /* A Float Range's readers where its bound may be an Integer (written or
    known at run time): the Integer read back as one, the rest as the Float
@@ -4445,13 +4446,16 @@ static SP_UNUSED sp_RbVal sp_poly_range_begin_v(sp_RbVal v);
 static SP_UNUSED sp_RbVal sp_poly_range_end_v(sp_RbVal v);
 static SP_O0_INLINE SP_UNUSED sp_float sp_poly_frange_bound(sp_RbVal v, sp_float none) { v = sp_range_num_end(v); return v.tag == SP_TAG_NIL ? none : sp_poly_to_f(v); }
 static SP_O0_INLINE SP_UNUSED sp_int sp_poly_frange_bits(sp_RbVal v, sp_int nil_bit, sp_int int_bit) { return v.tag == SP_TAG_NIL ? nil_bit : v.tag == SP_TAG_INT ? (int_bit | (int_bit << 2)) : 0; }
+static SP_UNUSED sp_FloatRange sp_frange_new_pend(sp_float f, sp_RbVal l, sp_int x, sp_int om) {
+  if (l.tag == SP_TAG_INT) return sp_frange_new_iend(f, l.v.i, x, om);
+  return sp_frange_new_o(f, sp_poly_frange_bound(l, HUGE_VAL), x, om);
+}
 /* A Range stepped in Floats from boxed ends (Range#step over a literal whose
    begin is an Integer in one call and a Float in another): the Float range
    sp_range_new_box makes of a Float begin, else the Integer one as written */
 static SP_UNUSED sp_FloatRange sp_range_frange_box(sp_RbVal f, sp_RbVal l, sp_int x) {
   if (f.tag == SP_TAG_FLT || (f.tag == SP_TAG_NIL && l.tag == SP_TAG_FLT))
-    return sp_frange_new_o(sp_poly_frange_bound(f, -HUGE_VAL), sp_poly_frange_bound(l, HUGE_VAL), x,
-                           sp_poly_frange_bits(f, 1, 4) | sp_poly_frange_bits(l, 2, 8));
+    return sp_frange_new_pend(sp_poly_frange_bound(f, -HUGE_VAL), l, x, sp_poly_frange_bits(f, 1, 4) | sp_poly_frange_bits(l, 2, 8));
   return sp_range_frange(sp_range_new_pend(sp_range_lo_bound(f), l, x));
 }
 static SP_O0_INLINE SP_UNUSED sp_int sp_poly_recv_i(const char *m, sp_RbVal v) { if (SP_UNLIKELY(v.tag == SP_TAG_NIL)) sp_raise_nomethod(sp_nomethod_msg(m, v)); return sp_poly_to_i(v); }

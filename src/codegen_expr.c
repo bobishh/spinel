@@ -7072,7 +7072,7 @@ static int emit_range_literal(Compiler *c, int id, Buf *b, const NodeTable *nt) 
     }
     if (right >= 0) {
       Buf *sv = cg_pre_capture(&rpre);
-      if (rpoly) emit_expr(c, right, &rb);
+      if (rpoly || (om & 8)) emit_expr(c, right, &rb);
       else if (rnil) emit_expr_for_effect(c, right, &rb);
       else emit_float_expr(c, right, &rb);
       cg_pre_restore(sv);
@@ -7100,9 +7100,9 @@ static int emit_range_literal(Compiler *c, int id, Buf *b, const NodeTable *nt) 
         if (lpoly) buf_printf(b, "SP_GC_ROOT_RBVAL(_t%d); ", tr);
       }
       else if (right >= 0 && rnil) buf_printf(b, "(void)(%s); ", (rb.p && rb.p[0]) ? rb.p : "0");
-      else if (right >= 0) buf_printf(b, "sp_float _t%d = %s; ", tr, (rb.p && rb.p[0]) ? rb.p : "SP_FLT(0.0)");
+      else if (right >= 0) buf_printf(b, (om & 8) ? "sp_int _t%d = %s; " : "sp_float _t%d = %s; ", tr, (rb.p && rb.p[0]) ? rb.p : "SP_FLT(0.0)");
     }
-    buf_printf(b, "sp_frange_new%s(", (om || lpoly || rpoly) ? "_o" : "");
+    buf_printf(b, "sp_frange_new%s(", rpoly ? "_pend" : (om & 8) ? "_iend" : (om || lpoly) ? "_o" : "");
     if (lpoly) buf_printf(b, "sp_poly_frange_bound(_t%d, -HUGE_VAL)", tl);
     else if (left >= 0 && lnil) {
       if (seq) buf_puts(b, "-HUGE_VAL");
@@ -7114,7 +7114,7 @@ static int emit_range_literal(Compiler *c, int id, Buf *b, const NodeTable *nt) 
     }
     else buf_puts(b, "(-HUGE_VAL)");
     buf_puts(b, ", ");
-    if (rpoly) buf_printf(b, "sp_poly_frange_bound(_t%d, HUGE_VAL)", tr);
+    if (rpoly) buf_printf(b, "_t%d", tr);
     else if (right >= 0 && rnil) {
       if (seq) buf_puts(b, "HUGE_VAL");
       else buf_printf(b, "((void)(%s), HUGE_VAL)", (rb.p && rb.p[0]) ? rb.p : "0");

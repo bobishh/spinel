@@ -387,7 +387,14 @@ typedef struct{sp_int first;sp_int last;sp_int excl;sp_int step;sp_float fend;un
    in the value, and only #inspect / #to_s tell them apart -- CRuby prints
    "1.0.." for the first and "1.0..Infinity" for the second (#3670).
    bit 1 = begin omitted, bit 2 = end omitted. */
-typedef struct{sp_float first;sp_float last;sp_int excl;unsigned char omitted;unsigned char unfrozen;}sp_FloatRange;
+/* An Integer end may round when converted for floating-point steps.
+   Keep the original word alongside that projection. The three flags
+   share the space previously used by the exclusion flag and padding. */
+typedef struct {
+  sp_float first, last;
+  sp_int int_last;
+  unsigned char excl, omitted, unfrozen;
+} sp_FloatRange;
 #define SP_FRANGE_NO_BEGIN 1
 #define SP_FRANGE_NO_END   2
 /* A mixed literal (1.5..5) is a Float range whose END was written as an

@@ -3969,10 +3969,7 @@ static void fx_range_span(sp_RbVal r, sp_int n, sp_int *beg, sp_int *end) {
 /* The begin or end of a Float Range: nil for an open side, an Integer for
    an Integer side, else the Float. */
 static sp_RbVal fx_frange_side(const sp_FloatRange *g, int end) {
-  if (g->omitted & (end ? SP_FRANGE_NO_END : SP_FRANGE_NO_BEGIN)) return sp_box_nil();
-  sp_float v = end ? g->last : g->first;
-  if (g->omitted & (end ? SP_FRANGE_INT_END : SP_FRANGE_INT_BEGIN)) return sp_box_int((sp_int)v);
-  return sp_box_float(v);
+  return end ? sp_frange_end_box(*g) : sp_frange_begin_box(*g);
 }
 
 /* The methods of a Float Range that the generated wrappers do not cover:

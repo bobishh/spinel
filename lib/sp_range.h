@@ -82,7 +82,7 @@ static inline sp_Range sp_range_ix(sp_Range r){
    one left open -- a[1.5..2] is a[1..2], an infinite end a RangeError */
 static inline sp_Range sp_frange_ix(sp_FloatRange f){
   sp_oint b=(f.omitted&SP_FRANGE_NO_BEGIN)?sp_oint_nil():sp_oint_of(sp_float_arg_i(f.first));
-  sp_oint e=(f.omitted&SP_FRANGE_NO_END)?sp_oint_nil():sp_oint_of(sp_float_arg_i(f.last));
+  sp_oint e=(f.omitted&SP_FRANGE_NO_END)?sp_oint_nil():sp_oint_of((f.omitted & SP_FRANGE_INT_END) ? f.int_last : sp_float_arg_i(f.last));
   return sp_range_new_o(b,e,f.excl);
 }
 /* The end as a number for comparisons, and whether it was excluded as written. */
@@ -373,6 +373,15 @@ const char *sp_range_inspect(sp_Range r);
    lib/sp_cold.c (see sp_types.h for sp_FloatRange/sp_StrRange). */
 sp_FloatRange sp_frange_new(sp_float f, sp_float l, sp_int e);
 sp_FloatRange sp_frange_new_o(sp_float f, sp_float l, sp_int e, sp_int om);
+static inline sp_FloatRange sp_frange_new_iend(sp_float f, sp_int l, sp_int e, sp_int om) {
+  sp_FloatRange r = sp_frange_new_o(f, (sp_float)l, e, om | SP_FRANGE_INT_END);
+  r.int_last = l;
+  return r;
+}
+static inline int sp_frange_end_cmp(sp_FloatRange r, sp_float x) {
+  if (r.omitted & SP_FRANGE_INT_END) return sp_int_flt_cmp(r.int_last, x);
+  return (r.last > x) - (r.last < x);
+}
 sp_bool sp_frange_cover(sp_FloatRange r, sp_float x);
 sp_bool sp_frange_cover_i(sp_FloatRange r, sp_int x);
 sp_bool sp_frange_eq(sp_FloatRange a, sp_FloatRange b);

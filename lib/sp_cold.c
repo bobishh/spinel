@@ -9507,12 +9507,12 @@ static void sp_frange_check(sp_float f, sp_float l, sp_int om) {
 }
 sp_FloatRange sp_frange_new(sp_float f, sp_float l, sp_int e) {
   sp_frange_check(f, l, 0);
-  sp_FloatRange r; r.first = f; r.last = l; r.excl = e; r.omitted = 0; r.unfrozen = 0; return r;
+  sp_FloatRange r = {0}; r.first = f; r.last = l; r.excl = e; r.omitted = 0; r.unfrozen = 0; return r;
 }
 /* Same, recording which bound was written as absent rather than infinite. */
 sp_FloatRange sp_frange_new_o(sp_float f, sp_float l, sp_int e, sp_int om) {
   sp_frange_check(f, l, om);
-  sp_FloatRange r; r.first = f; r.last = l; r.excl = e; r.omitted = om; r.unfrozen = 0; return r;
+  sp_FloatRange r = {0}; r.first = f; r.last = l; r.excl = e; r.omitted = om; r.unfrozen = 0; return r;
 }
 sp_bool sp_frange_cover(sp_FloatRange r, sp_float x) {
   /* a NaN compares with no bound (Float#<=> answers nil), so CRuby's
@@ -9520,7 +9520,7 @@ sp_bool sp_frange_cover(sp_FloatRange r, sp_float x) {
      both tests below are false for it and let it through */
   if (isnan(x)) return 0;
   if (r.first != -HUGE_VAL && x < r.first) return 0;
-  if (r.last != HUGE_VAL && (r.excl ? x >= r.last : x > r.last)) return 0;
+  if (r.last != HUGE_VAL && sp_frange_end_cmp(r, x) < (r.excl ? 1 : 0)) return 0;
   return 1;
 }
 /* ...and an Integer x, compared with the bounds exactly (#7505): converted to
@@ -9528,13 +9528,16 @@ sp_bool sp_frange_cover(sp_FloatRange r, sp_float x) {
 sp_bool sp_frange_cover_i(sp_FloatRange r, sp_int x) {
   if (r.first != -HUGE_VAL && sp_int_flt_cmp(x, r.first) < 0) return 0;
   if (r.last != HUGE_VAL) {
-    int c = sp_int_flt_cmp(x, r.last);
+    int c = (r.omitted & SP_FRANGE_INT_END) ? (x > r.int_last) - (x < r.int_last)
+                                            : sp_int_flt_cmp(x, r.last);
     if (r.excl ? c >= 0 : c > 0) return 0;
   }
   return 1;
 }
 sp_bool sp_frange_eq(sp_FloatRange a, sp_FloatRange b) {
-  return a.first == b.first && a.last == b.last && a.excl == b.excl;
+  if (a.first != b.first || a.excl != b.excl) return 0;
+  if ((a.omitted & b.omitted) & SP_FRANGE_INT_END) return a.int_last == b.int_last;
+  return (a.omitted & SP_FRANGE_INT_END) ? sp_frange_end_cmp(a, b.last) == 0 : sp_frange_end_cmp(b, a.last) == 0;
 }
 const char *sp_frange_inspect(sp_FloatRange r) {
   /* an OMITTED bound prints as nothing; an explicit infinity prints itself */
@@ -9544,7 +9547,7 @@ const char *sp_frange_inspect(sp_FloatRange r) {
   /* the begin's text is a new String the end's can collect */
   SP_GC_ROOT_STR(lo);
   const char *hi = (r.omitted & SP_FRANGE_NO_END) ? ""
-                 : (r.omitted & SP_FRANGE_INT_END) ? sp_sprintf("%lld", (long long)r.last)
+                 : (r.omitted & SP_FRANGE_INT_END) ? sp_sprintf("%lld", (long long)r.int_last)
                  : sp_float_to_s(r.last);
   SP_GC_ROOT_STR(hi);
   return sp_sprintf("%s%s%s", lo, r.excl ? "..." : "..", hi);
