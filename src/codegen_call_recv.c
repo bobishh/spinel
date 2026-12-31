@@ -9559,7 +9559,16 @@ static int str_arms_case_search(Compiler *c, Buf *b, const NodeTable *nt, const 
     emit_int_expr(c, argv[1], b); buf_puts(b, ")");
   }
   else if (is_rindex_name(name) && argc == 2) { buf_printf(b, "sp_str_rindex_from(%s, ", r); emit_str_expr(c, argv[0], b); buf_puts(b, ", "); emit_int_expr(c, argv[1], b); buf_puts(b, ")"); }
-  else if (sp_streq(name, "scrub") && argc == 1) { buf_printf(b, "sp_str_scrub(%s, ", r); emit_str_expr_nilable(c, argv[0], b); buf_puts(b, ")"); }
+  else if (sp_streq(name, "scrub") && argc == 1) {
+    if (repr_as_ty(c, argv[0]) == TY_STRING) {
+      buf_printf(b, "sp_str_scrub(%s, ", r);
+      emit_str_expr_nilable(c, argv[0], b);
+    } else {
+      buf_printf(b, "sp_str_scrub_value(%s, ", r);
+      emit_boxed(c, argv[0], b);
+    }
+    buf_puts(b, ")");
+  }
   else return 0;
   return 1;
 }
@@ -20540,6 +20549,7 @@ static void emit_poly_str_transform(Compiler *c, int recv, int argc, const int *
   int tr = -1, ta[2] = { -1, -1 }, views[2] = { -1, -1 }, mark = g_argov.n;
   /* chomp's separator takes nil, which strips nothing */
   int nil_ok = sp_streq(fn, "chomp_sep");
+  int scrub = sp_streq(fn, "scrub_value");
   /* (a call with arguments holds them: a receiver that is no String raises with them, NoMethodError#args) */
   if (alloc > 1 || argc > 0) {
     tr = hold_operand_pre(c, recv, TY_POLY, 1, ++g_tmp, 1);
@@ -20556,7 +20566,7 @@ static void emit_poly_str_transform(Compiler *c, int recv, int argc, const int *
     emit_indent(g_pre, g_indent);
     buf_printf(g_pre, "const char *_t%d = sp_poly_recv_s(_t%d, \"%s\"); SP_GC_ROOT(_t%d);\n", ts, tr, name, ts);
     tr = ts;
-    for (int i = 0; i < argc; i++) if (ta[i] >= 0) {
+    for (int i = 0; i < argc; i++) if (!scrub && ta[i] >= 0) {
       Buf sb; memset(&sb, 0, sizeof sb);
       int integer = (int_args & (1u << i)) != 0;
       if (integer) emit_int_expr(c, argv[i], &sb);
@@ -20576,7 +20586,8 @@ static void emit_poly_str_transform(Compiler *c, int recv, int argc, const int *
   else { buf_puts(b, "sp_poly_recv_s("); emit_expr(c, recv, b); buf_printf(b, ", \"%s\")", name); }
   for (int i = 0; i < argc; i++) {
     buf_puts(b, ", ");
-    if (ta[i] >= 0) buf_printf(b, "_t%d", ta[i]);
+    if (scrub) emit_boxed(c, argv[i], b);
+    else if (ta[i] >= 0) buf_printf(b, "_t%d", ta[i]);
     else if (int_args & (1u << i)) emit_int_expr(c, argv[i], b);
     else if (nil_ok) emit_str_expr_nil_ok(c, argv[i], b);
     else emit_str_expr(c, argv[i], b);
@@ -21833,7 +21844,7 @@ static int emit_poly_post_call0_arms(Compiler *c, int id, const NodeTable *nt, c
         return emit_poly_builtin_op_fallback(c, id, recv, rt, name, b);
       if (rt == TY_POLY && !user_defines_or_reads(c, name)) {
         buf_puts(b, "sp_box_str_new(");
-        emit_poly_str_transform(c, recv, argc, argv, name, "scrub", 0, b);
+        emit_poly_str_transform(c, recv, argc, argv, name, "scrub_value", 0, b);
         buf_puts(b, ")");
         return 1;
       }
