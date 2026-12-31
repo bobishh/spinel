@@ -458,8 +458,11 @@ static int fx_blockless(sp_RbVal r, const char *name, sp_RbVal *out) {
 static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, sp_RbVal *out) {
   /* Enumerator#with_index(offset) with no block: the pairs [element, index] */
   if (FX_IS("with_index") && r.tag == SP_TAG_OBJ && r.cls_id == SP_BUILTIN_ENUMERATOR && r.v.p &&
-      (argc == 0 || (argc == 1 && argv[0].tag == SP_TAG_INT))) {
-    *out = fx_indexed_enum((sp_Enumerator *)r.v.p, sp_Enumerator_with_index((sp_Enumerator *)r.v.p, argc ? argv[0].v.i : 0));
+      (argc == 0 || (argc == 1 && (argv[0].tag == SP_TAG_INT || argv[0].tag == SP_TAG_NIL)))) {
+    sp_int offset = argc && argv[0].tag == SP_TAG_INT ? argv[0].v.i : 0;
+    sp_Enumerator *e = sp_Enumerator_with_index(r.v.p, offset);
+    if (argc) sp_enum_set_insp(e, r, SPL("with_index"), 1, argv[0]);
+    *out = fx_indexed_enum(r.v.p, e);
     return 1;
   }
   /* Enumerator#include? and member?: each of it, stopped at the hit, so
@@ -1887,6 +1890,18 @@ static int fx_enum_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, 
   return fx_enum_core_of(r, name, argc, argv, blk, out, 0);
 }
 
+/* A deferred Enumerable call retains its arguments until a block runs. */
+static sp_RbVal fx_deferred_enum(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, int sized) {
+  SP_GC_ROOT_RBVAL(r);
+  sp_PolyArray *ea = sp_PolyArray_new();
+  SP_GC_ROOT(ea);
+  sp_PolyArray_push(ea, sp_box_sym(sp_sym_intern(name)));
+  for (int i = 0; i < argc; i++) sp_PolyArray_push(ea, argv[i]);
+  sp_RbVal e = fx_to_enum(r, (int)ea->len, ea->data);
+  if (sized) fx_recv_size_attach(e.v.p);
+  return e;
+}
+
 /* The Enumerable methods that Hash defines (CRuby 4.0:
    Hash.instance_methods(false) & Enumerable.instance_methods). On a Hash
    whose each is the program's, the other Enumerable methods call that each. */
@@ -1982,12 +1997,7 @@ static int fx_enum_core_of(sp_RbVal r, const char *name, int argc, sp_RbVal *arg
     int sized = !unsized && has_size;
     int regroup = argc == 0 && (FX_IS("partition") || FX_IS("group_by"));
     if (regroup || hash_each || !sized || argc > 0 || is_cycle) {
-      sp_PolyArray *ea = sp_PolyArray_new();
-      SP_GC_ROOT(ea);
-      sp_PolyArray_push(ea, sp_box_sym(sp_sym_intern(name)));
-      for (int i = 0; i < argc; i++) sp_PolyArray_push(ea, argv[i]);
-      *out = fx_to_enum(r, (int)ea->len, ea->data);
-      if (sized) fx_recv_size_attach((sp_Enumerator *)out->v.p);
+      *out = fx_deferred_enum(r, name, argc, argv, sized);
       return 1;
     }
   }
@@ -2728,7 +2738,14 @@ static int fx_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, const
   const int range = r.tag == SP_TAG_OBJ && sp_poly_is_range_kind(r.cls_id);
   if (range && (fx_range_to_set(r, name, argc, blk, out) || fx_orange_core(r, name, argc, argv, blk, out))) return 1;
   if (fx_str_upto(r, name, argc, argv, blk, out)) return 1;
+  /* each_with_index forwards its arguments to each when walked. */
+  if (argc && (FX_IS("each") || FX_IS("each_with_index")) && (fx_is_hash(r) || fx_is_array(r))) {
+    if (blk || FX_IS("each")) fx_arity_error(argc, 0, 0, 0);
+    *out = fx_deferred_enum(r, name, argc, argv, 1);
+    return 1;
+  }
   if (r.tag == SP_TAG_OBJ && r.cls_id == SP_BUILTIN_ENUMERATOR) {
+    if (blk && argc == 1 && FX_IS("with_index") && argv[0].tag == SP_TAG_NIL) argc = 0;
     /* each { } and with_index { } of an Enumerator of to_enum or slice_* run in caller context */
     if (blk && argc == 0 && FX_IS("each") &&
         (fx_toenum_each(r, blk, out) || fx_slice_each(r, blk, out) || fx_reenum_each(r, blk, out)))

@@ -22,3 +22,13 @@ h[:c] = 8
 p h.each_pair.map { break :done }
 h[:d] = 9
 p h
+
+deferred = h.each_with_index(1)
+p deferred.size
+begin
+  deferred.next
+rescue ArgumentError => err
+  p err.message
+end
+p h.each.with_index(nil).map { |pair, i| [i, pair] }
+p a.collect.with_index(nil) { |v, i| v + i }
