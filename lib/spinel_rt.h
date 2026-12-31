@@ -3354,7 +3354,7 @@ static inline const char *sp_scrub_yielded(sp_String *owner, const char *start, 
   SP_GC_ROOT_RBVAL(value);
   const char *rep = sp_poly_arg_str_chk(value);
   sp_scrub_check_modified(owner, start, len);
-  return sp_str_scrub_repl(rep);
+  return sp_str_scrub_repl(rep, sp_str_encoding_mode_of(start));
 }
 /* the strict form at a slot CRuby takes nil in with a meaning of its own
    (chomp's separator): a boxed nil stays nil (NULL) */

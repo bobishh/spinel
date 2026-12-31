@@ -1626,10 +1626,10 @@ int emit_op_string_scrub_block(Compiler *c, const BopCtx *x, Buf *b) {
   buf_puts(g_pre, ";\n");
   emit_indent(g_pre, g_indent);
   buf_printf(g_pre, "sp_int _t%d = _t%d ? 0 : (sp_int)sp_str_byte_len(_t%d), _t%d = 0;\n", tl, tbin, ts, tp);
-  emit_indent(g_pre, g_indent); emit_root_ptr(g_pre, "sp_String", tout, "sp_String_new(\"\")", "\n");
+  emit_indent(g_pre, g_indent); emit_root_ptrf(g_pre, "sp_String", tout, "\n", "sp_String_new_empty_like(_t%d)", ts);
   emit_indent(g_pre, g_indent); buf_printf(g_pre, "while (_t%d < _t%d) {\n", tp, tl);
   emit_indent(g_pre, g_indent + 1);
-  buf_printf(g_pre, "sp_int _t%d, _t%d = sp_str_scrub_bad(_t%d, _t%d, _t%d, &_t%d);\n", tn, tb, ts, tl, tp, tn);
+  buf_printf(g_pre, "sp_int _t%d, _t%d = sp_str_scrub_next(_t%d, _t%d, _t%d, &_t%d);\n", tn, tb, ts, tl, tp, tn);
   emit_indent(g_pre, g_indent + 1);
   buf_printf(g_pre, "sp_String_append_bin(_t%d, sp_str_substr(_t%d, _t%d, _t%d - _t%d));\n", tout, ts, tp, tb, tp);
   emit_indent(g_pre, g_indent + 1); buf_printf(g_pre, "if (_t%d >= _t%d) break;\n", tb, tl);

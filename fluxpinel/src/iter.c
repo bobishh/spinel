@@ -1261,10 +1261,10 @@ static int fx_str_iter(sp_RbVal r, const char *name, int argc, const FxBlock *bl
       *out = FX_IS("scrub!") ? r : sp_box_str_new(sp_str_dup(s));
       return 1;
     }
-    sp_String *o = sp_String_new("");
+    sp_String *o = sp_String_new_empty_like(s);
     SP_GC_ROOT(o);
     for (sp_int i = 0; i < bl;) {
-      sp_int len, bad = sp_str_scrub_bad(s, bl, i, &len);
+      sp_int len, bad = sp_str_scrub_next(s, bl, i, &len);
       sp_fd_append_len(o, s + i, bad - i);
       if (bad >= bl) break;
       sp_RbVal y = fx_y1(blk, sp_box_str_new(sp_str_substr(s, bad, len)));

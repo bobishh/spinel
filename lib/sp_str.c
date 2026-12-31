@@ -2973,7 +2973,7 @@ static size_t sp_utf8_scan1(const unsigned char *p, size_t n, int *bad) {
 }
 /* String#scrub's walk: the offset of the first invalid sequence of s (bl
    bytes) at or after `from`, its length in *len; bl when there is none. */
-sp_int sp_str_scrub_bad(const char *s, sp_int bl, sp_int from, sp_int *len) {
+static sp_int sp_str_scrub_scan(const char *s, sp_int bl, sp_int from, sp_int *len, int ascii) {
   sp_int i = from;
   while (i < bl) {
     while (bl - i >= 8) {
@@ -2983,6 +2983,11 @@ sp_int sp_str_scrub_bad(const char *s, sp_int bl, sp_int from, sp_int *len) {
       i += 8;
     }
     if (i >= bl) break;
+    if (ascii) {
+      if ((unsigned char)s[i] >= 0x80) { *len = 1; return i; }
+      i++;
+      continue;
+    }
     int bad;
     size_t k = sp_utf8_scan1((const unsigned char *)s + i, (size_t)(bl - i), &bad);
     if (bad) { *len = (sp_int)k; return i; }
@@ -2991,21 +2996,29 @@ sp_int sp_str_scrub_bad(const char *s, sp_int bl, sp_int from, sp_int *len) {
   *len = 0;
   return bl;
 }
+/* String#encode can name UTF-8 as the source regardless of the tag. */
+sp_int sp_str_scrub_bad(const char *s, sp_int bl, sp_int from, sp_int *len) {
+  return sp_str_scrub_scan(s, bl, from, len, 0);
+}
+sp_int sp_str_scrub_next(const char *s, sp_int bl, sp_int from, sp_int *len) {
+  return sp_str_scrub_scan(s, bl, from, len, sp_str_ascii_name(s));
+}
 /* A replacement must be valid in its own encoding, then compatible
    with the receiver. A BINARY replacement can contain any byte. */
-static const char *sp_str_scrub_check(const char *r, int binary) {
+const char *sp_str_scrub_repl(const char *r, int mode) {
   if (!sp_str_valid_encoding(r))
     sp_raise_cls("ArgumentError", sp_sprintf("replacement must be valid byte sequence '%s'", sp_str_inspect(r)));
-  if (binary != sp_str_is_binary(r) && !sp_str_ascii_only(r)) sp_str_enc_incompatible(binary);
+  if (mode != sp_str_encoding_mode_of(r) && !sp_str_ascii_only(r)) {
+    if (mode == SP_STR_US_ASCII)
+      sp_raise_cls("Encoding::CompatibilityError", sp_str_is_binary(r)
+        ? "incompatible character encodings: US-ASCII and BINARY (ASCII-8BIT)"
+        : "incompatible character encodings: US-ASCII and UTF-8");
+    sp_str_enc_incompatible(mode == SP_STR_BINARY);
+  }
   return r;
 }
-const char *sp_str_scrub_repl(const char *r) {
-  return sp_str_scrub_check(r, 0);
-}
-/* each invalid UTF-8 sequence (sp_str_scrub_bad) is replaced; a NULL
-   replacement is U+FFFD (3 UTF-8 bytes: EF BF BD), as in CRuby. encode's
-   UTF-8 to UTF-8 conversion calls it whatever the receiver's flag. */
-static const char *sp_str_scrub_bytes(const char *s, const char *repl, int checked) {
+/* A NULL replacement means '?' in US-ASCII, U+FFFD in UTF-8. */
+static const char *sp_str_scrub_bytes(const char *s, const char *repl, int checked, int ascii) {
   SP_GC_ROOT_STR(s); SP_GC_ROOT_STR(repl);
   if (!s) sp_nil_recv("scrub");
   sp_int bl = (sp_int)sp_str_byte_len(s);
@@ -3027,16 +3040,16 @@ static const char *sp_str_scrub_bytes(const char *s, const char *repl, int check
     sp_str_mark_ascii7(res);
     return res;
   }
-  sp_int len = 0, at = sp_str_scrub_bad(s, bl, 0, &len);
+  sp_int len = 0, at = sp_str_scrub_scan(s, bl, 0, &len, ascii);
   if (at >= bl) {
     char *res = sp_str_alloc((size_t)bl);
     if (bl) memcpy(res, s, (size_t)bl);
     return res;
   }
-  if (repl && !checked) sp_str_scrub_repl(repl);   /* checked once before malloc so raise never leaks */
+  if (repl && !checked) sp_str_scrub_repl(repl, ascii ? SP_STR_US_ASCII : SP_STR_UTF8);   /* checked once before malloc so raise never leaks */
   static const char fffd[] = "\xEF\xBF\xBD";
-  const char *r = repl ? repl : fffd;
-  size_t rlen = repl ? sp_str_byte_len(repl) : 3;
+  const char *r = repl ? repl : ascii ? "?" : fffd;
+  size_t rlen = repl ? sp_str_byte_len(repl) : ascii ? 1 : 3;
   size_t cap = (size_t)bl + rlen + 64;
   char *out = (char *)malloc(cap);
   if (!out) sp_oom_die();
@@ -3055,7 +3068,7 @@ static const char *sp_str_scrub_bytes(const char *s, const char *repl, int check
     if (at >= bl) break;
     i = at + len;
     if (i >= bl) break;
-    at = sp_str_scrub_bad(s, bl, i, &len);
+    at = sp_str_scrub_scan(s, bl, i, &len, ascii);
   }
   char *res = sp_str_alloc(olen);
   if (olen) memcpy(res, out, olen);
@@ -3067,7 +3080,7 @@ static const char *sp_str_scrub_bytes(const char *s, const char *repl, int check
    scan, even for BINARY, where every sequence is valid. */
 const char *sp_str_scrub(const char *s, const char *repl) {
   int checked = repl && sp_str_coderange_unknown(s);
-  if (checked) sp_str_scrub_check(repl, sp_str_is_binary(s));
+  if (checked) sp_str_scrub_repl(repl, sp_str_encoding_mode_of(s));
   if (sp_str_scrub_copy_only(s)) {
     /* A scan of previously unchecked binary bytes can establish a
        seven-bit coderange, which survives a later force_encoding. */
@@ -3075,10 +3088,12 @@ const char *sp_str_scrub(const char *s, const char *repl) {
     sp_str_coderange_checked(s);
     return sp_str_dup(s);
   }
-  return sp_str_scrub_bytes(s, repl, checked);
+  int ascii = sp_str_ascii_name(s);
+  const char *out = sp_str_scrub_bytes(s, repl, checked, ascii);
+  return ascii ? sp_str_apply_encoding(out, SP_STR_US_ASCII) : out;
 }
 const char *sp_str_scrub_utf8(const char *s, const char *repl) {
-  return sp_str_scrub_bytes(s, repl, 0);
+  return sp_str_scrub_bytes(s, repl, 0, 0);
 }
 /* A pad's prefix is counted in its own character units and copied as
    bytes. This preserves binary and invalid UTF-8 payloads verbatim. */

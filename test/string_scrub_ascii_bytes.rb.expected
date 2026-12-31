@@ -1,0 +1,15 @@
+[[63, 0, 63, 63, 97], "US-ASCII"]
+[[88, 0, 88, 88, 97], "US-ASCII"]
+[[33, 0, 33, 33, 97], "US-ASCII", [[[128], "US-ASCII"], [[195], "US-ASCII"], [[169], "US-ASCII"]], false]
+"incompatible character encodings: US-ASCII and UTF-8"
+"incompatible character encodings: US-ASCII and UTF-8"
+[[97, 98, 99], "US-ASCII"]
+[[97, 98, 99], "US-ASCII"]
+[[97, 98, 99], "US-ASCII", [], true]
+[97, 98, 99]
+[97, 98, 99]
+[[], "US-ASCII"]
+[[], "US-ASCII"]
+[[], "US-ASCII", [], true]
+[]
+[]
