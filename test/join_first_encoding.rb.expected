@@ -1,0 +1,12 @@
+"ASCII-8BIT"
+"UTF-8"
+"ASCII-8BIT"
+[[], "US-ASCII", true]
+[[97, 120], "US-ASCII", true]
+[[49, 97, 50], "US-ASCII", true]
+[[195, 169, 120], "UTF-8", true]
+[[97, 49], "US-ASCII", true]
+[[120, 49], "ASCII-8BIT", true]
+incompatible
+incompatible
+[[97, 49, 195, 169], "UTF-8", true]

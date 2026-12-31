@@ -1563,7 +1563,7 @@ const char*sp_StrArray_join(sp_StrArray*a,const char*sep){
   SP_GC_ROOT(a); SP_GC_ROOT_STR(sep);
   if (!a) return sp_str_empty;
   sp_int n = a->len;
-  if (n == 0) return sp_str_alloc(0);
+  if (n == 0) return sp_numeric_join_result(sp_str_alloc(0), n, sep);
   size_t sl = sep ? sp_str_byte_len(sep) : 0;
   size_t total = 0;
   if (sl > 0 && n > 1) {
@@ -1579,27 +1579,30 @@ const char*sp_StrArray_join(sp_StrArray*a,const char*sep){
     }
   }
   char *r = sp_str_alloc(total);
-  int st = -1;
+  int st = SP_STR_US_ASCII, high = 0;
   size_t off = 0;
-  int sb = sep ? sp_str_is_binary(sep) : 0;
+  int sb = sep ? sp_str_encoding_mode_of(sep) : 0;
+  int sep_ascii = !sl || sp_str_is_ascii7(sep) || sp_bytes_all_ascii(sep, sl);
   for (sp_int i = 0; i < n; i++) {
     if (i > 0 && sl > 0) {
       memcpy(r + off, sep, sl);
-      st = sp_str_enc_step_i(st, r, off, sep, sl, sb);
+      sp_join_enc_step(&st, &high, sep, sl, sb, sep_ascii);
       off += sl;
     }
     const char *e = SP_SEB(a->data[i]);
     if (e) {
       size_t el = sp_str_byte_len(e);
+      int mode = sp_str_encoding_mode_of(e);
+      if (i == 0) st = mode;
       if (el > 0) {
         memcpy(r + off, e, el);
-        st = sp_str_enc_step_i(st, r, off, e, el, sp_str_is_binary(e));
+        sp_join_enc_step(&st, &high, e, el, mode, sp_str_is_ascii7(e));
         off += el;
       }
     }
   }
-  if (st == 1) sp_str_mark_binary(r);
-  return r;
+  if (!high) sp_str_mark_ascii7(r);
+  return sp_str_apply_encoding(r, st);
 }
 /* An element is rooted as one (SP_GC_ROOT): it is the handle,
    which SP_GC_ROOT_STR read as bytes and kept nothing of, so the handle
