@@ -1,0 +1,14 @@
+"valid"
+true
+"é"
+"ok"
+argument
+[97]
+argument
+convert
+[63]
+argument
+convert
+[97]
+[239, 191, 189]
+TypeError

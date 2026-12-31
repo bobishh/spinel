@@ -3362,6 +3362,14 @@ static SP_INLINE const char *sp_poly_arg_str_chk_nil(sp_RbVal v) {
   if (v.tag == SP_TAG_NIL) return NULL;
   return sp_poly_arg_str_chk(v);
 }
+/* scrub evaluates its argument even on a known valid String. Only the
+   scan of an unchecked or broken String calls the replacement's to_str. */
+static inline const char *sp_str_scrub_value(const char *s, sp_RbVal replacement) {
+  SP_GC_ROOT_STR(s);
+  SP_GC_ROOT_RBVAL(replacement);
+  int scan = s && (sp_str_coderange_unknown(s) || !sp_str_valid_encoding(s));
+  return sp_str_scrub(s, scan ? sp_poly_arg_str_chk_nil(replacement) : NULL);
+}
 /* The value `$0 = v` stores: a frozen String of its own, as CRuby's $0 is,
    copied from an unfrozen one (a later change to that String shows in the
    copy no more). nil or another class raises TypeError before the store,

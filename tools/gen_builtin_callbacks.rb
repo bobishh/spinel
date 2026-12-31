@@ -797,6 +797,10 @@ def probe_kernel
   probe("File", "pread") { |mk| o = mk.(:arg); -> { File.open(File::NULL) { |f| f.pread(0, 0, o) } } }
   probe("File", "printf") { |mk| h = { a: mk.(:elem), b: mk.(:elem) }; f = File.new(File::NULL, "w"); -> { f.printf("%{a} %<b>s", h) } }
   probe("StringIO", "printf") { |mk| h = { a: mk.(:elem), b: mk.(:elem) }; io = StringIO.new(+""); -> { io.printf("%{a} %<b>s", h) } }
+  # A known valid String skips replacement conversion altogether.
+  %w[scrub scrub!].each do |name|
+    probe("String", name) { |mk| o = mk.(:arg); -> { (+"\x80").__send__(name, o) } }
+  end
   probe("String", "%") { |mk| o = mk.(:arg); -> { +"%s %d %f" % [o, o, o] } }
   # the Array or Hash a program writes as the argument holds the values the
   # format reads: they are its elements, not the argument
