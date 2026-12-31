@@ -1,0 +1,9 @@
+[1, "#<Enumerator: {a: 1}:each_with_index(-5)>"]
+2
+"wrong number of arguments (given 1, expected 0)"
+0
+[2, "#<Enumerator: [1, \"x\"]:each_with_index(2, 3)>"]
+3
+"wrong number of arguments (given 2, expected 0)"
+[[:receiver, :argument], 2, "#<Enumerator: {a: 1, b: 2}:each_with_index(2)>"]
+1

@@ -20000,6 +20000,33 @@ static void emit_unresolved_effects(Compiler *c, int recv, int argc, const int *
   }
 }
 
+/* each_with_index forwards its arguments to each only on the first pull.
+   Keep the receiver for size and the arguments for inspect, in call order. */
+static void emit_deferred_index(Compiler *c, int recv, int argc, const int *argv, const char *expected, Buf *b) {
+  int src = ++g_tmp, args = ++g_tmp, en = ++g_tmp;
+  Buf *saved = cg_pre_capture(b);
+  Buf receiver = {0};
+  emit_root_boxed_node(c, recv, src, " ", &receiver);
+  buf_drain_to(&receiver, b);
+  if (argc > 1) emit_root_new(b, "sp_PolyArray", args, " ");
+  for (int i = 0; i < argc; i++) {
+    Buf val = {0};
+    if (argc == 1) emit_root_boxed_node(c, argv[i], args, " ", &val);
+    else {
+      buf_printf(&val, "sp_PolyArray_push(_t%d, ", args);
+      emit_boxed(c, argv[i], &val);
+      buf_puts(&val, "); ");
+    }
+    buf_drain_to(&val, b);
+  }
+  cg_pre_restore(saved);
+  buf_printf(b, "sp_Enumerator *_t%d = sp_enum_raise_lazy(\"ArgumentError\", \"wrong number of arguments (given %d, expected %s)\"); ",
+             en, argc, expected);
+  buf_printf(b, "sp_enum_with_src(_t%d, _t%d, SPL(\"each_with_index\")); sp_enum_set_insp(_t%d, _t%d, _t%d->meth, %d, ",
+             en, src, en, src, en, argc);
+  buf_printf(b, argc == 1 ? "_t%d)" : "sp_box_poly_array(_t%d))", args);
+}
+
 static int emit_unresolved_arity(Compiler *c, int id, int recv, const char *cls, const char *name, int argc,
                                  const int *argv, Repr rr, const char *dflt, int deferred, Buf *b) {
   const NodeTable *nt = c->nt;
@@ -20015,9 +20042,13 @@ static int emit_unresolved_arity(Compiler *c, int id, int recv, const char *cls,
   if (deferred) {
     Buf call = {0};
     buf_puts(&call, "({ ");
-    emit_unresolved_effects(c, recv, argc, argv, 0, &call);
-    buf_printf(&call, "sp_enum_raise_lazy(\"ArgumentError\", \"wrong number of arguments (given %d, expected %s)\"); })",
-               argc, expected);
+    if (nt_name_is(nt, id, SYM_EACH_WITH_INDEX)) emit_deferred_index(c, recv, argc, argv, expected, &call);
+    else {
+      emit_unresolved_effects(c, recv, argc, argv, 0, &call);
+      buf_printf(&call, "sp_enum_raise_lazy(\"ArgumentError\", \"wrong number of arguments (given %d, expected %s)\")",
+                 argc, expected);
+    }
+    buf_puts(&call, "; })");
     if (rr.kind == RK_BOXED) emit_boxed_text(c, TY_ENUMERATOR, call.p, b);
     else buf_puts(b, call.p);
     free(call.p);
@@ -28795,6 +28826,9 @@ static void emit_call_body_ordinary(Compiler *c, int id, Buf *b) {
 
   if (recv >= 0 && (rt == TY_STR_RANGE || rt == TY_FLOAT_RANGE) && emit_range_call(c, id, b)) return;
   if (emit_call_range_literal_arms(c, b, nt, name, recv, argc, argv, rt, a0)) return;
+  /* Preserve the Hash before the fall-through to its materialized pairs. */
+  if (ty_is_hash(rt) && argc && nt_name_is(nt, id, SYM_EACH_WITH_INDEX) && hash_enum_redispatch(c, id) &&
+      emit_unresolved_arity(c, id, recv, "Hash", name, argc, argv, repr_of(c, id), NULL, 1, b)) return;
   if (emit_or_take_back(c, id, b, emit_range_call)) return;
   if (emit_call_hash_value_arms(c, id, b, nt, name, recv, argc, argv, rt)) return;
   if (emit_call_array_arms(c, id, b, nt, name, recv, argc, argv, rt)) return;

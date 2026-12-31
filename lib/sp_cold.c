@@ -8477,6 +8477,7 @@ static sp_bool sp_enum_over_nobeg(sp_Enumerator *e) {
   return FALSE;
 }
 void sp_enum_raise_size_ck(const sp_Enumerator *e);   /* lib/sp_poly_cold.c */
+void sp_enum_raise_gen(sp_Fiber *f);   /* lib/sp_poly_cold.c */
 sp_RbVal sp_Enumerator_size(sp_Enumerator *e) {SP_GC_ROOT(e);
   if (!e) return sp_box_nil();
   /* the chunk family (chunk, chunk_while, slice_when, slice_before,
@@ -8494,6 +8495,9 @@ sp_RbVal sp_Enumerator_size(sp_Enumerator *e) {SP_GC_ROOT(e);
     sp_aseq_size_nobeg_chk(e);
   }
   sp_enum_raise_size_ck(e);
+  /* each_with_index counts the live collection even if each will reject its arguments. */
+  if (e->gen == sp_enum_raise_gen && e->has_src && e->meth && !strcmp(e->meth, "each_with_index"))
+    return sp_box_int(sp_enum_ary_len(e->source));
   if (e->is_chain && e->gen) {
     extern sp_RbVal sp_chain_size_of(const sp_Enumerator *e);   /* lib/sp_poly_cold.c */
     return sp_chain_size_of(e);
