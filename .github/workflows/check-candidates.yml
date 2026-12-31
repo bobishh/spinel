@@ -1,4 +1,4 @@
-name: String and Array gates
+name: String and Enumerator gates
 on:
   push:
     branches: [gate-focused]
@@ -12,16 +12,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "${{ matrix.base }}"
-      UPSTREAM: "d3700840e58476cc970b41111280c2b7556bd6db"
+      BASE: "64d02cae9347e50ad4fd44b6a72cc62e8aca8407"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - pr: 21192
-            base: "10411f5f405c5b986c7b776dacba4dd5d741d711"
-            head: "30ff3ef6030de6791dcc46739d4b9f38ba522bca"
-            tree: "16f9645195b68e81b15bd12adff306bb7fb724de"
+          - pr: 21187
+            head: "50d61809d1d6c344d9a6f39652725c83f1021854"
+            tree: "af9667e977796a7f6626b14e32a1e9c90802fca1"
+          - pr: 21191
+            head: "8a19e67a4d0067ea48c207bcec09634ce530d812"
+            tree: "c2cce174e11eb410444799f55c2c10e9218f7e80"
+          - pr: 21428
+            head: "2562e6de61a91102bd84aff9ceafdece9b2e9d2e"
+            tree: "9f5004a4028c518abb64fa9072c7812e06933a86"
     name: "make gate for #${{ matrix.pr }}"
     steps:
       - uses: actions/checkout@v6
@@ -36,11 +40,8 @@ jobs:
         run: |
           git merge-base --is-ancestor "$BASE" HEAD
           ruby tools/gate.rb check-range "$BASE" HEAD
-          git fetch --no-tags --depth=1 https://github.com/matz/spinel.git "$UPSTREAM"
-          tree=$(git merge-tree --write-tree --merge-base="$BASE" "$UPSTREAM" HEAD)
-          test "$tree" = "${{ matrix.tree }}"
-          git read-tree -m -u HEAD "$tree"
-          test "$(git write-tree)" = "$tree"
+          test "$(git rev-parse HEAD)" = "${{ matrix.head }}"
+          test "$(git write-tree)" = "${{ matrix.tree }}"
           sudo apt-get install -y -qq lld
           make deps
       - name: Run the full gate
@@ -51,7 +52,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "Tested $(git rev-parse HEAD) with $UPSTREAM, tree $(git write-tree)"
+            echo "Tested $(git rev-parse HEAD) on $BASE, tree $(git write-tree)"
             echo '~~~'
             grep -E 'Tests:|scale-test|run-scale:|gate:|FAIL:|make.*Error' "$RUNNER_TEMP/gate.log" || true
             echo '~~~'
