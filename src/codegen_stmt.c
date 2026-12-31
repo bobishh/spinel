@@ -26663,7 +26663,7 @@ static int str_mutate_append_bang_arms(Compiler *c, int id, Buf *b, int indent, 
      buffer. recv is emitted raw (the sp_String*), not via emit_expr (which
      would hand out a copy). */
   if (is_append_concat(name) && argc == 1) {
-    int chain[64]; int nchain = 0; int cur = id;
+    int chain[64], shovel[64]; int nchain = 0; int cur = id;
     while (nchain < 64) {
       cur = nt_paren_single(c->nt, cur);
       NodeKind ck = nt_kind(nt, cur);
@@ -26678,6 +26678,7 @@ static int str_mutate_append_bang_arms(Compiler *c, int id, Buf *b, int indent, 
         break;
       int cac; const int *cav = nt_call_args(nt, cur, &cac);
       if (cac != 1) break;
+      shovel[nchain] = is_shovel_name(cnm);
       chain[nchain++] = cav[0];
       cur = crecv;
     }
@@ -26751,7 +26752,7 @@ static int str_mutate_append_bang_arms(Compiler *c, int id, Buf *b, int indent, 
           g_pre = sv_pre;
           if (op.p && op.p[0]) { emit_indent(b, indent + held); buf_drain_to(&op, b); buf_puts(b, "\n"); }
           emit_indent(b, indent + held);
-          emit_str_append_text(c, arg, b, srefC.p, ab.p ? ab.p : "sp_str_empty");
+          emit_str_append_text(c, shovel[j], arg, b, srefC.p, ab.p ? ab.p : "sp_str_empty");
           buf_puts(b, ";\n");
           free(rt.p); free(ab.p); }
       }
@@ -26821,7 +26822,7 @@ static int str_mutate_append_bang_arms(Compiler *c, int id, Buf *b, int indent, 
           if (op.p && op.p[0]) { emit_indent(b, indent + 1); buf_drain_to(&op, b); buf_puts(b, "\n"); }
           emit_indent(b, indent + 1);
           { char rf[24]; snprintf(rf, sizeof rf, "_t%d", tbC);
-            emit_str_append_text(c, chain[j], b, rf, ab.p ? ab.p : "sp_str_empty"); }
+            emit_str_append_text(c, 1, chain[j], b, rf, ab.p ? ab.p : "sp_str_empty"); }
           buf_puts(b, ";\n");
           free(ab.p);
         }

@@ -5706,13 +5706,14 @@ void emit_frozen_literal_object(Buf *b, int id) {
 }
 /* `sp_String_append_bin(sref, t)`, with a frozen literal's length and 7-bit
    bit written in as constants (sp_String_append_lit) */
-void emit_str_append_text(Compiler *c, int source, Buf *b, const char *sref, const char *t) {
+void emit_str_append_text(Compiler *c, int shovel, int source, Buf *b, const char *sref, const char *t) {
   /* A converted block result or a substitution need not have the
      literal's length. Always keep the operand's actual evaluation. */
   int id = source < 0 || arg_ran_first(source, 0) || arg_ran_first(nt_paren_single(c->nt, source), 0)
            ? -1 : frozen_literal_id(c, source);
-  if (id >= 0) buf_printf(b, "sp_String_append_lit(%s, %s, %zu, %d)", sref, t, g_fzl[id].raw_len, g_fzl[id].ascii7);
-  else buf_printf(b, "sp_String_append_bin(%s, %s)", sref, t);
+  const char *op = shovel ? "shovel" : "append";
+  if (id >= 0) buf_printf(b, "sp_String_%s_lit(%s, %s, %zu, %d)", op, sref, t, g_fzl[id].raw_len, g_fzl[id].ascii7);
+  else buf_printf(b, "sp_String_%s_bin(%s, %s)", op, sref, t);
 }
 /* --repr-check, with handles: a frozen literal built into a handle by a
    constructor that copies it. sp_String_new_shared answers the literal's own

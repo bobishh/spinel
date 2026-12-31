@@ -354,6 +354,20 @@ static inline void sp_String_append_lit(sp_String*s,const char*t,size_t tl,int t
   if(tl==0){sp_fd_sync_binary(s);return;}
   sp_fd_append_known(s,t,tl,t_a7);
 }
+/* String#<< checks a String operand's encoding before it tries to
+   modify a frozen receiver. String#concat checks mutability first. */
+static inline void sp_String_shovel_check(sp_String *s, const char *t) {
+  if (SP_UNLIKELY(s && sp_String_is_frozen(s)) && t)
+    (void)sp_String_append_enc(s, t, sp_str_byte_len(t));
+}
+static inline void sp_String_shovel_bin(sp_String *s, const char *t) {
+  sp_String_shovel_check(s, t);
+  sp_String_append_bin(s, t);
+}
+static inline void sp_String_shovel_lit(sp_String *s, const char *t, size_t len, int ascii) {
+  if (!ascii) sp_String_shovel_check(s, t);
+  sp_String_append_lit(s, t, len, ascii);
+}
 /* concat(a, b, ...) with the arguments already taken (CRuby's
    rb_str_concat_multi: every argument is a value before the first change, so
    `s.concat(s, s)` appends the String as it was, and an argument an earlier

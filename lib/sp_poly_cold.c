@@ -233,6 +233,7 @@ void sp_strbuf_concat_list(sp_String *s, sp_int argc, const sp_RbVal *args, int 
 sp_RbVal sp_poly_str_shl_builtin(sp_RbVal a, sp_RbVal b) {
   SP_GC_ROOT_RBVAL(a); SP_GC_ROOT_RBVAL(b);
   sp_String *s = (sp_String *)a.v.p;
+  if (sp_rbval_is_string(b)) sp_String_shovel_check(s, sp_rbval_string_bytes(b));
   sp_strbuf_check_modifiable(s, "<<");
   if (sp_rbval_is_string(b)) {
     sp_String_append_bin(s, sp_rbval_string_bytes(b));
