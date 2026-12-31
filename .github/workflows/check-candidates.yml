@@ -1,4 +1,4 @@
-name: Enumerator compatibility gate
+name: String and Enumerator compatibility gate
 on:
   push:
     branches: [gate-focused]
@@ -12,14 +12,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "12cf55c35afe6883780a8d0905f38b8ac59322bf"
+      BASE: "135ce66a551fa84d6932a2136cc4494f77774bbd"
     strategy:
       fail-fast: false
       matrix:
         include:
+          - pr: 21187
+            head: "f53d9ebc81228d31313618e0c6bce71f871799c0"
+            tree: "3b06e6ab57b44fe72285e563f702c082a09e4f9e"
+          - pr: 21191
+            head: "6e71c5c6d8f899ff511cdaf0caf78beb8f0d54da"
+            tree: "4586df900ca171439c00f12fa1a50f175a339b86"
           - pr: 21428
-            head: "abef3826cd8539bba8b217c234449d0d6605dc4e"
-            tree: "60e228ec938de4a91e7f125e7bd690929e72b374"
+            head: "2f531fbee435d7bfeb0a295c96cd958b09765d6e"
+            tree: "324d99b2ba11c0e1f03026aa748ff3143a724175"
     name: "make gate for #${{ matrix.pr }}"
     steps:
       - uses: actions/checkout@v6
