@@ -1,4 +1,4 @@
-name: String scrub callback gate
+name: Scrub and Fluxpinel setbyte gate
 on:
   push:
     branches: [gate-focused]
@@ -18,8 +18,8 @@ jobs:
       matrix:
         include:
           - branch: scrub-repl-encoding
-            head: "e121cca15c3d76d0455efc1ba3cf0cedbd625e46"
-            tree: "91b65d8baa1bf4e2c5fd2f020d9a34b6fe49c803"
+            head: "3684a963d077d09a924cf361047f3ac6be7ac594"
+            tree: "5e9de4b2c9345556208aa9c5541e933e99ff1388"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
