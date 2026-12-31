@@ -1,4 +1,4 @@
-name: Numeric and shared String compatibility gate
+name: Live Enumerator compatibility gate
 on:
   push:
     branches: [gate-focused]
@@ -17,15 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - branch: numeric-compatibility
-            head: "7f605bd4853bb20a36fe807698e05b57f247db66"
-            tree: "daa145b315d4ff17ef2575d1d881472072d1140b"
-          - branch: strscan-charpos-mutation
-            head: "c6bd4ba036c0baaf1e829d94af0134334a7997e3"
-            tree: "0e8c2d5e44c01fd777e618cae2776fa7f695b981"
-          - branch: stringio-zero-pread
-            head: "d984182c4f65347e89fc766870d9c90482072895"
-            tree: "d59d7af5aca133b4d3a7091db3b93eb6d86d6ad7"
+          - branch: live-enumerator-walks
+            head: "da7a569fd433ff2f29f4156165bc8394888c69a1"
+            tree: "307133d5d72e995da2a7f4c430a686701a0b5a24"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
