@@ -1564,7 +1564,7 @@ static void emit_poly_io_desc_ctrl(Compiler *c, int id, const NodeTable *nt, con
   for (int ai = 0; ai < argc; ai++) {
     TyKind ak = repr_as_ty(c, argv[ai]);
     targ[ai] = ++g_tmp;
-    if (ty_is_int_or_float(ak) && !boxed) {
+    if (ty_is_int_or_float(ak) && !boxed && dc->op != DESC_LINENO_SET) {
       buf_printf(b, "sp_int _t%d = ", targ[ai]);
       if (ai == 0 && offt) emit_int_expr_offt(c, argv[ai], b);
       else emit_int_expr(c, argv[ai], b);
@@ -1591,7 +1591,8 @@ static void emit_poly_io_desc_ctrl(Compiler *c, int id, const NodeTable *nt, con
     Repr pr = repr_of(c, id);
     const char *set = dc->op == DESC_LINENO_SET ? "sp_File_set_lineno(_t%d, _t%d); " : "sp_File_seek(_t%d, _t%d, 0); ";
     buf_printf(b, set, tio2, targ[0]);
-    if (theld[0] && call_is_setter_assign(nt, id) && (pr.kind == RK_BOXED || pr.as_ty != TY_INT)) {
+    if (theld[0] && (dc->op == DESC_LINENO_SET || call_is_setter_assign(nt, id)) &&
+        (pr.kind == RK_BOXED || pr.as_ty != TY_INT)) {
       char on[32]; snprintf(on, sizeof on, "_t%d", theld[0]);
       if (pr.kind == RK_BOXED) buf_puts(b, on);
       else if (po) emit_unbox_nilable_text(c, pr.as_ty, on, b);

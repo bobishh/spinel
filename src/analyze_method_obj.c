@@ -3511,12 +3511,13 @@ static int bam_synth_wrapper(Compiler *c, int id, const char *bsm, const char *w
                                     : p->rt == TY_PROC ? "call" : sym);
   nt_node_set_ref(nt, call, "receiver", hcall ? -1 : rread);
   /* (not on a boxed receiver, whose writer may be a def: a Method gives what that returns, an
-     assignment its argument. A Hash's default= and default_proc=, a File's lineno=, pos= and
-     timeout= and a SizedQueue's max= stay assignments: beside a program's writer of the name, a
-     plain call may have no arm for them, or two) */
-  if (name_is_plain_setter(sym) &&
-      (!p->poly_self || ty_poly_face_owners(sym, 1, 0, 1, 1) || sp_streq(sym, "lineno=") ||
-       sp_streq(sym, "max=") || sp_streq(sym, "pos=") || sp_streq(sym, "timeout=")))
+     assignment its argument. A Hash's default= and default_proc=, a File's timeout= and a
+     SizedQueue's max= stay assignments: beside a program's writer of the name, a plain call
+     may have no arm for them, or two. IO's pos= and lineno= keep their method results,
+     which can differ from the value of an assignment.) */
+  if (name_is_plain_setter(sym) && !sp_streq(sym, "pos=") && !sp_streq(sym, "lineno=") &&
+      (!p->poly_self || ty_poly_face_owners(sym, 1, 0, 1, 1) ||
+       sp_streq(sym, "max=") || sp_streq(sym, "timeout=")))
     nt_set_attr_write(nt, call, 1);
   nt_set_ignore_visibility(nt, call, 1);
   if (hcall) {

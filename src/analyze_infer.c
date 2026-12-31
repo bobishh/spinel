@@ -7387,7 +7387,11 @@ static int infer_poly_io_fallback(Compiler *c, int id, const NodeTable *nt,
         for (int k = 0; k < c->nclasses && !owned; k++)
           if (call_attr_target(c, id, k, wbase, CT_ATTR | CT_WRITER, NULL)) owned = 1;
     }
-    if (!owned) { *out = (sp_streq(name, "advise") || sp_streq(name, "flock")) ? TY_POLY : TY_INT; return 1; }
+    if (!owned) {
+      /* IO#lineno= returns its operand, even when the stored line is an Integer. */
+      *out = (sp_streq(name, "advise") || sp_streq(name, "flock") || sp_streq(name, "lineno=")) ? TY_POLY : TY_INT;
+      return 1;
+    }
   }
   if (argc == 0) {
     if (boxed_stat_name(name) && !an_any_class_cmethod(c, name))

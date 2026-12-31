@@ -292,8 +292,9 @@ static int ixa_store_value(Compiler *c, int id, int recv, const char *writer, co
   Scope *sc = comp_scope_of(c, id);
   int base = nt->count, nb = 0, ok = 1;
   /* self and a constant read the same object twice */
-  int self_recv = recv < 0 || nt_kind(nt, recv) == NK_SelfNode ||
-                  (ixa_const_chain(nt, recv) && ixa_immediate(nt, val));
+  int safe = nt_safe_nav(nt, id);
+  int self_recv = !safe && (recv < 0 || nt_kind(nt, recv) == NK_SelfNode ||
+                           (ixa_const_chain(nt, recv) && ixa_immediate(nt, val)));
   int recv2 = recv;
   if (!self_recv) {
     int rw = ixa_hold(nt, rname, recv);
@@ -339,6 +340,17 @@ static int ixa_store_value(Compiler *c, int id, int recv, const char *writer, co
   if (st >= 0) {
     body[nb++] = held;
     if (imm) body[nb++] = ans;
+    /* For r&.attr = v, only the receiver runs on the nil path. The
+       argument, the write and its answer all stay inside the guard. */
+    if (safe) {
+      int pred = ast_call(nt, ixw_read(nt, rname), "nil?", -1);
+      int guard = nt_new_node(nt, "UnlessNode");
+      nt_mark_builtin_call(nt, pred);
+      nt_node_set_ref(nt, guard, "predicate", pred);
+      nt_node_set_ref(nt, guard, "statements", ast_stmts(nt, body + 1, nb - 1));
+      body[1] = guard;
+      nb = 2;
+    }
     nt_node_set_arr(nt, st, "body", body, nb);
     nt_node_reset_keep_loc(nt, id, "ParenthesesNode");
     nt_node_set_ref(nt, id, "body", st);
@@ -350,8 +362,9 @@ static int ixa_store_value(Compiler *c, int id, int recv, const char *writer, co
 }
 
 /* IO converts a position or a line number to an Integer, but the assignment
-   expression still yields the unconverted operand. A send keeps the method's
-   own answer. The inner store's value is dropped, so it is not rewritten. */
+   expression still yields the unconverted operand. IO#lineno= itself
+   answers that operand too, whereas IO#pos= answers the converted offset.
+   The inner store's value is dropped, so it is not rewritten. */
 static int io_store_values(Compiler *c) {
   const NodeTable *nt = c->nt;
   const char *writers[] = { "pos=", "lineno=" };
@@ -359,7 +372,7 @@ static int io_store_values(Compiler *c) {
   for (int i = 0; i < 2; i++) {
     int *ids = NULL, len = 0, cap = 0;
     for (int id = an_calls_named_first(c, writers[i]); id >= 0; id = an_calls_named_next(id)) {
-      if (!nt_attr_write(nt, id) || nt_safe_nav(nt, id) || nt_ref(nt, id, "block") >= 0) continue;
+      if (!nt_attr_write(nt, id) || nt_ref(nt, id, "block") >= 0) continue;
       SP_VEC_ENSURE(ids, cap, len + 1, 16);
       ids[len++] = id;
     }
