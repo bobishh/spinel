@@ -1,4 +1,4 @@
-name: Scrub and US-ASCII copy compatibility
+name: Live Hash cursors and nested Enumerator cleanup
 on:
   push:
     branches: [gate-focused]
@@ -12,20 +12,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "7d1ad7bd6cbdd352d6dddd812c46eef2aa5d661b"
+      BASE: "52c63cfa832223baf245204dc8340a4c200cb502"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - branch: scrub-repl-encoding
-            head: "02d77a7149157bf775e4e1f3380b979e32b22ae4"
-            tree: "7e3ec7bc0593cd469577c6060a2e8ac10655a707"
+          - branch: live-enumerator-walks
+            head: "ce3a00e9c6459298114d193b844d76574e6cc2b3"
+            tree: "e104a185be6eba3a025452036220eb1ce5e2b9ac"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ matrix.head }}
-          fetch-depth: 12
+          fetch-depth: 16
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
