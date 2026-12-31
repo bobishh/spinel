@@ -6491,7 +6491,7 @@ static void iter_int_upto_prepare_bounds(Compiler *c, int block, int recv, int l
   const NodeTable *nt = c->nt;
   int hi_boxed = hr.kind == RK_BOXED;
   int big_hi = !hi_boxed && hr.big;
-  int own_lim = hi_boxed || ty_is_object(ht);
+  int own_lim = hi_boxed || ty_is_object(ht) || ht == TY_COMPLEX;
   if (own_lim && big_recv) emit_boxed(c, lim_node, hi);   /* (bounded by sp_bigint_walk_from) */
   else if (own_lim) {
     /* a boxed limit, or an object, which its own comparison bounds: a Float or a Rational stops at its floor (upto) or
@@ -6500,7 +6500,14 @@ static void iter_int_upto_prepare_bounds(Compiler *c, int block, int recv, int l
     ub->taway = ++g_tmp;
     emit_indent(b, indent);
     buf_printf(b, "int _t%d = 0;\n", ub->taway);
-    buf_puts(hi, "sp_poly_walk_limit_away("); emit_boxed(c, lim_node, hi);
+    /* The first comparison can expose the original receiver in an
+       exception. Hold it before evaluating the limit. */
+    int tr = ++g_tmp;
+    emit_indent(b, indent);
+    buf_printf(b, "sp_int _t%d = %s;\n", tr, lo->p);
+    buf_set_tmp(lo, tr);
+    buf_printf(hi, "sp_poly_walk_limit_away(_t%d, ", tr);
+    emit_boxed(c, lim_node, hi);
     buf_printf(hi, ", %d, &_t%d)", up, ub->taway);
   }
   else emit_expr(c, lim_node, hi);
@@ -6574,7 +6581,7 @@ static void iter_int_upto_prepare_bounds(Compiler *c, int block, int recv, int l
      evaluates the receiver first, so a receiver that is no literal is
      taken before the limit: `(n = 4).upto(n)` counts from 4 to 4. */
   if (!ub->tbw && !ub->tbr && nt_kind(nt, lim_node) != NK_IntegerNode) {
-    if (nt_kind(nt, recv) != NK_IntegerNode) {
+    if (!own_lim && nt_kind(nt, recv) != NK_IntegerNode) {
       int tr = ++g_tmp;
       emit_indent(b, indent);
       buf_printf(b, "__typeof__(%s) _t%d = %s;\n", lo->p ? lo->p : "0", tr, lo->p ? lo->p : "0");

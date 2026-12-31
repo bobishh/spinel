@@ -1,0 +1,33 @@
+rhs
+NoMethodError
+undefined method '<' for nil
+NoMethodError
+undefined method '>=' for an instance of Complex
+NoMethodError
+undefined method '<=' for an instance of Complex
+upper
+NoMethodError
+undefined method 'upto' for nil
+lower
+NoMethodError
+undefined method 'downto' for nil
+rhs
+NoMethodError
+undefined method '<' for an instance of Complex
+NoMethodError
+undefined method '>=' for an instance of Complex
+true
+upper
+NoMethodError
+undefined method '>' for an instance of Complex
+lower
+NoMethodError
+undefined method '<' for an instance of Complex
+NoMethodError
+undefined method '>' for an instance of Complex
+(1+0i)
+[(2+0i)]
+1
+2
+(1+0i)
+[(2+0i)]

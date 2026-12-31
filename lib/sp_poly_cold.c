@@ -21934,12 +21934,19 @@ sp_PolyArray *sp_bigint_walk_array(sp_Bigint *from, sp_RbVal lim, int up) {
   }
   return a;
 }
+/* Compare against a Complex before turning a walk's limit into an
+   Integer. The failed send belongs to the coerced receiver. */
+static void sp_walk_complex_limit(sp_RbVal from, sp_RbVal limit, int up) {
+  if (up) (void)sp_poly_gt(from, limit);
+  else (void)sp_poly_lt(from, limit);
+}
 /* The same walk with a block, whose counter is an sp_int: its start, with *last the end. A receiver
    past the word walks nothing where it is past the limit already (*where -1), and raises the
    conversion's RangeError where the walk has a value. */
 sp_int sp_bigint_walk_from(sp_Bigint *from, sp_RbVal lim, int up, sp_int *last, int *where) {
   SP_GC_ROOT(from); SP_GC_ROOT_RBVAL(lim);
   *where = 0; *last = 0;
+  if (lim.tag == SP_TAG_OBJ && lim.cls_id == SP_BUILTIN_COMPLEX) sp_walk_complex_limit(sp_box_bigint(from), lim, up);
   if (sp_bigint_fits_int(from)) *last = sp_poly_walk_limit(lim, up);
   else if (sp_bigint_past(sp_box_bigint(from), lim, up)) { *where = -1; return 0; }
   return sp_bigint_arg_int_chk(from);
@@ -30170,7 +30177,8 @@ int sp_int_step_past_word(sp_RbVal lim) {
 }
 /* sp_poly_walk_limit for a counted loop: *away where the limit is past the word behind the counter, so
    the walk is empty even from the word's end */
-sp_int sp_poly_walk_limit_away(sp_RbVal v, int up, int *away) {
+sp_int sp_poly_walk_limit_away(sp_int from, sp_RbVal v, int up, int *away) {
+  if (v.tag == SP_TAG_OBJ && v.cls_id == SP_BUILTIN_COMPLEX) sp_walk_complex_limit(sp_box_int(from), v, up);
   int past = sp_int_step_past_dir(v, up);
   *away = past == (up ? -1 : 1);
   if (past) return past > 0 ? INTPTR_MAX : INTPTR_MIN;

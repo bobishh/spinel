@@ -13712,7 +13712,7 @@ void sp_int_step_cap_scan(void *p);
 sp_int sp_int_step_lim(sp_RbVal v, int up);
 int sp_int_step_past_word(sp_RbVal lim);
 sp_RbVal sp_int_step_next(sp_RbVal v, sp_int step);
-sp_int sp_poly_walk_limit_away(sp_RbVal v, int up, int *away);
+sp_int sp_poly_walk_limit_away(sp_int from, sp_RbVal v, int up, int *away);
 /* The Range a blockless #upto (`up`) or #downto from `recv` with a boxed
    limit stands for where its chain keeps it: a Bignum away from the walk
    leaves it empty, and one toward it would walk past the Integer word, which

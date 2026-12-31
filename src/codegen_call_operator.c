@@ -1525,6 +1525,10 @@ static int emit_rel_cmp_arms(Compiler *c, int id, Buf *b, const NodeTable *nt, c
   if (emit_bigint_rational_cmp(c, recv, argv[0], name, b)) return 1;
   Repr a0r = repr_of(c, argv[0]);
   TyKind a0t = a0r.as_ty;
+  if (a0t == TY_COMPLEX && (ty_is_int_or_float(rt) || rt == TY_BIGINT)) {
+    emit_poly_cmp_ordered(c, find_rel_op(name)->poly_fn, recv, argv[0], b);
+    return 1;
+  }
   if ((rt == TY_BIGINT || a0r.big) &&
       emit_float_bigint_cmp(c, recv, argv[0], name, b)) return 1;
   if ((rt == TY_BIGINT || a0r.big) &&

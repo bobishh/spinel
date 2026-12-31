@@ -679,6 +679,14 @@ static sp_bool sp_poly_rel_slow(sp_RbVal a, sp_RbVal b, int rel, const char *op)
   SP_POLY_NIL_RECV(op);
   sp_poly_recv_ck(a, op);
   SP_POLY_COERCE_CMP(op);
+  /* Complex#coerce turns the left operand into a Complex. Even a zero
+     imaginary part does not give that receiver an ordering method. */
+  if (b.tag == SP_TAG_OBJ && b.cls_id == SP_BUILTIN_COMPLEX &&
+      (a.tag == SP_TAG_INT || a.tag == SP_TAG_FLT || a.tag == SP_TAG_BIGINT)) {
+    sp_RbVal left = sp_box_complex(sp_poly_as_complex(a));
+    SP_GC_ROOT_RBVAL(left);
+    sp_raise_nomethod(sp_nomethod_msg_args(op, left, 1, &b));
+  }
   if ((sp_poly_num_is_nan(a) || sp_poly_num_is_nan(b)) && sp_poly_tower_p(a) && sp_poly_tower_p(b)) return FALSE;
   sp_bool comparable;
   sp_int cmp = sp_poly_cmp(a, b, &comparable);
