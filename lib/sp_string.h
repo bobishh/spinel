@@ -588,6 +588,12 @@ enum { SP_STR_UTF8 = 0, SP_STR_BINARY = 1, SP_STR_US_ASCII = 2 };
 static inline int sp_str_encoding_mode_of(const char *s) {
   return sp_str_is_binary(s) ? SP_STR_BINARY : sp_str_ascii_name(s) ? SP_STR_US_ASCII : SP_STR_UTF8;
 }
+/* A literal search with different encodings checks the subject's
+   coderange even if the search misses. A regexp has no literal here. */
+static inline void sp_str_subst_coderange(const char *subject, const char *literal) {
+  if (literal && sp_str_encoding_mode_of(subject) != sp_str_encoding_mode_of(literal))
+    sp_str_coderange_checked(subject);
+}
 static inline void sp_str_retag(sp_String *s, int mode, int previous, int ascii) {
   if (previous != mode)
     SP_ATOMIC_STORE(&s->coderange_unknown, mode != SP_STR_US_ASCII && !ascii, __ATOMIC_RELAXED);

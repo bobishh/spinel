@@ -752,7 +752,9 @@ static int fx_re_subst_each(sp_RbVal r, const char *name, sp_RbVal pv, sp_RbVal 
   if (fx_is_regexp(pv)) {
     pat = (mrb_regexp_pattern *)pv.v.p;
   } else {
-    const char *ps = sp_re_escape(sp_poly_arg_str_chk(pv));
+    const char *literal = sp_poly_arg_str_chk(pv);
+    sp_str_subst_coderange(sp_poly_recv_s(r, name), literal);
+    const char *ps = sp_re_escape(literal);
     pat = fx_re_string_pattern(ps);
   }
   const char *s = sp_str_dup(sp_poly_recv_s(r, name));
