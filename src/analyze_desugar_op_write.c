@@ -274,13 +274,120 @@ static int ixa_hold(NodeTable *nt, const char *name, int value) {
   nt_node_set_ref(nt, w, "value", value);
   return w;
 }
+/* A writer whose result is observed must yield its original last argument.
+   Keep the receiver and any index arguments ahead of that value. */
+static int ixa_store_value(Compiler *c, int id, int recv, const char *writer, const int *av, int an) {
+  NodeTable *nt = (NodeTable *)c->nt;
+  /* nt_new_node can move the table: copy what is read from it first */
+  int nkeys = an - 1;
+  int *keys = sp_xmalloc(sizeof(int) * (size_t)an), *body = sp_xmalloc(sizeof(int) * (size_t)(an + 2));
+  for (int i = 0; i < an; i++) keys[i] = av[i];
+  int val = keys[nkeys];
+  int may_private = nt_ignore_visibility(nt, id);
+  long long line = nt_int(nt, id, "node_line", 0), file = nt_int(nt, id, "node_file", 0);
+  char tag[128]; snprintf(tag, sizeof tag, "%s", comp_node_tag(c, id));
+  char rname[128], vname[128], kname[128];
+  snprintf(rname, sizeof rname, "__ixr_%s", tag);
+  snprintf(vname, sizeof vname, "__ixv_%s", tag);
+  Scope *sc = comp_scope_of(c, id);
+  int base = nt->count, nb = 0, ok = 1;
+  /* self and a constant read the same object twice */
+  int self_recv = recv < 0 || nt_kind(nt, recv) == NK_SelfNode ||
+                  (ixa_const_chain(nt, recv) && ixa_immediate(nt, val));
+  int recv2 = recv;
+  if (!self_recv) {
+    int rw = ixa_hold(nt, rname, recv);
+    if (rw < 0 || (recv2 = ixw_read(nt, rname)) < 0) ok = 0;
+    else { body[nb++] = rw; scope_local_intern(sc, rname); cls_fact_same(c, recv2, recv); }
+  }
+  for (int i = 0; i < nkeys && ok; i++) {
+    if (ixa_literal(nt, keys[i])) continue;
+    snprintf(kname, sizeof kname, "__ixk_%s_%d", tag, i);
+    /* a splat key holds its Array, `[*a]`, and spreads the hold */
+    int spl = nt_kind(nt, keys[i]) == NK_SplatNode;
+    int kw = ixa_hold(nt, kname, spl ? ast_array(nt, &keys[i], 1) : keys[i]);
+    if (kw < 0 || (keys[i] = ixw_read(nt, kname)) < 0) { ok = 0; break; }
+    if (spl) {
+      int sn = nt_new_node(nt, "SplatNode");
+      nt_node_set_ref(nt, sn, "expression", keys[i]);
+      keys[i] = sn;
+    }
+    body[nb++] = kw;
+    scope_local_intern(sc, kname);
+  }
+  /* an immediate value (nil, true, a Symbol, a number) is passed and
+     answered as itself: no held local, whose box an Integer parameter
+     another call types would have to unbox */
+  int imm = ixa_immediate(nt, val);
+  int vr = !ok ? -1 : imm ? val : ixw_read(nt, vname);
+  int sa = vr >= 0 ? nt_new_node(nt, "ArgumentsNode") : -1;
+  int set = sa >= 0 ? nt_new_node(nt, "CallNode") : -1;
+  if (set >= 0) {
+    keys[nkeys] = vr;
+    nt_node_set_arr(nt, sa, "arguments", keys, nkeys + 1);
+    nt_node_set_str(nt, set, "name", writer);
+    nt_node_set_ref(nt, set, "receiver", recv2);
+    nt_node_set_ref(nt, set, "arguments", sa);
+    nt_set_ignore_visibility(nt, set, may_private);
+    nt_node_set_int(nt, set, "node_line", line);
+    nt_node_set_int(nt, set, "node_file", file);
+  }
+  /* the holds first, then (v = value; r[k] = v; v), or r[k] = imm; imm */
+  int held = set < 0 ? -1 : imm ? ix_store_call(nt, set) : ix_held_store(nt, vname, val, set, -1);
+  int ans = held >= 0 && imm ? nt_clone_subtree(nt, val) : -1;
+  int st = held >= 0 && (!imm || ans >= 0) ? nt_new_node(nt, "StatementsNode") : -1;
+  if (st >= 0) {
+    body[nb++] = held;
+    if (imm) body[nb++] = ans;
+    nt_node_set_arr(nt, st, "body", body, nb);
+    nt_node_reset_keep_loc(nt, id, "ParenthesesNode");
+    nt_node_set_ref(nt, id, "body", st);
+    if (!imm) scope_local_intern(sc, vname);
+  }
+  free(keys); free(body);
+  comp_stamp_nodes_from(c, base, id);
+  return st >= 0;
+}
+
+/* IO converts a position or a line number to an Integer, but the assignment
+   expression still yields the unconverted operand. A send keeps the method's
+   own answer. The inner store's value is dropped, so it is not rewritten. */
+static int io_store_values(Compiler *c) {
+  const NodeTable *nt = c->nt;
+  const char *writers[] = { "pos=", "lineno=" };
+  int changed = 0;
+  for (int i = 0; i < 2; i++) {
+    int *ids = NULL, len = 0, cap = 0;
+    for (int id = an_calls_named_first(c, writers[i]); id >= 0; id = an_calls_named_next(id)) {
+      if (!nt_attr_write(nt, id) || nt_safe_nav(nt, id) || nt_ref(nt, id, "block") >= 0) continue;
+      SP_VEC_ENSURE(ids, cap, len + 1, 16);
+      ids[len++] = id;
+    }
+    for (int j = 0; j < len; j++) {
+      int id = ids[j], recv = nt_ref(nt, id, "receiver");
+      if (recv < 0) continue;
+      const int *parent = nt_parents_pin(nt);
+      int skip = parent[id] < 0 || an_value_dropped(c, parent, id) || nt_kind(nt, parent[id]) == NK_DefinedNode;
+      nt_parents_unpin(nt);
+      if (skip) continue;
+      int an; const int *av = nt_call_args(nt, id, &an);
+      if (an != 1 || nt_argv_has(nt, av, an, NT_ARG_SPLAT | NT_ARG_BLOCK | NT_ARG_KEYWORDS)) continue;
+      TyKind rt = infer_type(c, recv);
+      if (rt != TY_IO && rt != TY_POLY) continue;
+      changed |= ixa_store_value(c, id, recv, writers[i], av, an);
+    }
+    free(ids);
+  }
+  return changed;
+}
+
 int desugar_index_assign_value(Compiler *c) {
   NodeTable *nt = (NodeTable *)c->nt;
-  int n0 = nt->count, changed = 0;
+  int changed = io_store_values(c), n0 = nt->count;
   int n_inst_aset = -1, n_cm_aset = -1;
   const int *inst_aset = comp_name_responders_nodep(c, "[]=", 0, &n_inst_aset);
   comp_name_responders_nodep(c, "[]=", 1, &n_cm_aset);
-  if (n_inst_aset == 0 && n_cm_aset == 0) return 0;
+  if (n_inst_aset == 0 && n_cm_aset == 0) return changed;
   /* Snapshot ascending `[]=` call ids before rewrites grow/edit nt. */
   int ccap = 0, cn = 0, *cids = NULL;
   for (int id = an_calls_named_first(c, "[]="); id >= 0; id = an_calls_named_next(id)) {
@@ -289,7 +396,7 @@ int desugar_index_assign_value(Compiler *c) {
     SP_VEC_ENSURE(cids, ccap, cn + 1, 32);
     cids[cn++] = id;
   }
-  if (cn == 0) return 0;
+  if (cn == 0) return changed;
   MtabMark mt_pass = mtab_mark(c);
   for (int ci2 = 0; ci2 < cn; ci2++) {
     int id = cids[ci2];
@@ -356,75 +463,7 @@ int desugar_index_assign_value(Compiler *c) {
        holds one class) names, as the class method call resolves it */
     if (!user && n_cm_aset != 0) user = class_recv_user_cmethod(c, id, recv, "[]=") >= 0;
     if (!user) continue;
-    /* nt_new_node can move the table: copy what is read from it first */
-    int nkeys = an - 1;
-    int *keys = sp_xmalloc(sizeof(int) * (size_t)an), *body = sp_xmalloc(sizeof(int) * (size_t)(an + 2));
-    for (int i = 0; i < an; i++) keys[i] = av[i];
-    int val = keys[nkeys];
-    int may_private = nt_ignore_visibility(nt, id);
-    long long line = nt_int(nt, id, "node_line", 0), file = nt_int(nt, id, "node_file", 0);
-    char tag[128]; snprintf(tag, sizeof tag, "%s", comp_node_tag(c, id));
-    char rname[128], vname[128], kname[128];
-    snprintf(rname, sizeof rname, "__ixr_%s", tag);
-    snprintf(vname, sizeof vname, "__ixv_%s", tag);
-    Scope *sc = comp_scope_of(c, id);
-    int base = nt->count, nb = 0, ok = 1;
-    /* self and a constant read the same object twice */
-    int self_recv = recv < 0 || nt_kind(nt, recv) == NK_SelfNode ||
-                    (ixa_const_chain(nt, recv) && ixa_immediate(nt, val));
-    int recv2 = recv;
-    if (!self_recv) {
-      int rw = ixa_hold(nt, rname, recv);
-      if (rw < 0 || (recv2 = ixw_read(nt, rname)) < 0) ok = 0;
-      else { body[nb++] = rw; scope_local_intern(sc, rname); cls_fact_same(c, recv2, recv); }
-    }
-    for (int i = 0; i < nkeys && ok; i++) {
-      if (ixa_literal(nt, keys[i])) continue;
-      snprintf(kname, sizeof kname, "__ixk_%s_%d", tag, i);
-      /* a splat key holds its Array, `[*a]`, and spreads the hold */
-      int spl = nt_kind(nt, keys[i]) == NK_SplatNode;
-      int kw = ixa_hold(nt, kname, spl ? ast_array(nt, &keys[i], 1) : keys[i]);
-      if (kw < 0 || (keys[i] = ixw_read(nt, kname)) < 0) { ok = 0; break; }
-      if (spl) {
-        int sn = nt_new_node(nt, "SplatNode");
-        nt_node_set_ref(nt, sn, "expression", keys[i]);
-        keys[i] = sn;
-      }
-      body[nb++] = kw;
-      scope_local_intern(sc, kname);
-    }
-    /* an immediate value (nil, true, a Symbol, a number) is passed and
-       answered as itself: no held local, whose box an Integer parameter
-       another call types would have to unbox */
-    int imm = ixa_immediate(nt, val);
-    int vr = !ok ? -1 : imm ? val : ixw_read(nt, vname);
-    int sa = vr >= 0 ? nt_new_node(nt, "ArgumentsNode") : -1;
-    int set = sa >= 0 ? nt_new_node(nt, "CallNode") : -1;
-    if (set >= 0) {
-      keys[nkeys] = vr;
-      nt_node_set_arr(nt, sa, "arguments", keys, nkeys + 1);
-      nt_node_set_str(nt, set, "name", "[]=");
-      nt_node_set_ref(nt, set, "receiver", recv2);
-      nt_node_set_ref(nt, set, "arguments", sa);
-      nt_set_ignore_visibility(nt, set, may_private);
-      nt_node_set_int(nt, set, "node_line", line);
-      nt_node_set_int(nt, set, "node_file", file);
-    }
-    /* the holds first, then (v = value; r[k] = v; v), or r[k] = imm; imm */
-    int held = set < 0 ? -1 : imm ? ix_store_call(nt, set) : ix_held_store(nt, vname, val, set, -1);
-    int ans = held >= 0 && imm ? nt_clone_subtree(nt, val) : -1;
-    int st = held >= 0 && (!imm || ans >= 0) ? nt_new_node(nt, "StatementsNode") : -1;
-    if (st >= 0) {
-      body[nb++] = held;
-      if (imm) body[nb++] = ans;
-      nt_node_set_arr(nt, st, "body", body, nb);
-      nt_node_reset_keep_loc(nt, id, "ParenthesesNode");
-      nt_node_set_ref(nt, id, "body", st);
-      if (!imm) scope_local_intern(sc, vname);
-      changed = 1;
-    }
-    free(keys); free(body);
-    comp_stamp_nodes_from(c, base, id);
+    changed |= ixa_store_value(c, id, recv, "[]=", av, an);
   }
   mtab_pop(c, mt_pass);
   free(cids);
