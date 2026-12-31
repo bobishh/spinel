@@ -200,9 +200,7 @@ static sp_PolyArray *fx_seq_array(sp_RbVal r) {
   fx_seq_open(r, &s);
   FX_SEQ_ROOT(s);
   while (fx_seq_next(&s, &v)) {
-    /* a generator step that yielded several values is an Array as a value */
-    if (SP_UNLIKELY(sp_poly_is_pack(v))) v = sp_box_poly_array(sp_PolyArray_dup((sp_PolyArray *)v.v.p));
-    sp_PolyArray_push(a, v);
+    sp_PolyArray_push(a, sp_yield_one(v));
   }
   return a;
 }
@@ -211,6 +209,7 @@ static sp_PolyArray *fx_seq_array(sp_RbVal r) {
 
 static sp_RbVal fx_y1(const FxBlock *b, sp_RbVal v) {
   SP_GC_ROOT_RBVAL(v);
+  if (SP_UNLIKELY(sp_poly_is_empty_step(v))) return fx_yield(b, 0, NULL);
   /* the item of a generator step that yielded several values: the block
      takes them as several arguments */
   if (SP_UNLIKELY(sp_poly_is_pack(v))) return fx_yield(b, (int)sp_poly_length(v), ((sp_PolyArray *)v.v.p)->data);
@@ -225,8 +224,9 @@ static sp_RbVal fx_y2(const FxBlock *b, sp_RbVal v, sp_RbVal w) {
 }
 
 /* each_with_index yields two arguments, while Hash#each yields one pair. */
-static sp_RbVal fx_seq_yield(const FxSeq *s, const FxBlock *b, sp_RbVal v) {
-  if (s->collection && s->collection->e.yields_pair)
+static sp_RbVal fx_seq_yield(sp_RbVal r, const FxBlock *b, sp_RbVal v) {
+  if (r.tag == SP_TAG_OBJ && r.cls_id == SP_BUILTIN_ENUMERATOR && r.v.p &&
+      ((const sp_Enumerator *)r.v.p)->yields_pair == SP_PAIR_EACH)
     return fx_y2(b, sp_poly_arr_get(v, 0), sp_poly_arr_get(v, 1));
   return fx_y1(b, v);
 }
@@ -822,7 +822,7 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
   }
   if (argc == 0 && (FX_IS("each") || FX_IS("each_entry") || (fx_is_hash(r) && FX_IS("each_pair")))) {
     while (fx_seq_next(&s, &v)) {
-      y = FX_IS("each_entry") ? fx_y1(blk, v) : fx_seq_yield(&s, blk, v);
+      y = FX_IS("each_entry") ? fx_y1(blk, sp_yield_one(v)) : fx_seq_yield(r, blk, v);
       fx_seq_reply(&s, y);
       FX_STOP();
     }
@@ -848,8 +848,7 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
       sp_int before = seen->len;
       sp_PolyPolyHash_set(seen, y, sp_box_nil());
       if (seen->len > before) {
-        if (sp_poly_is_pack(v)) v = sp_box_poly_array(sp_PolyArray_dup((sp_PolyArray *)v.v.p));
-        sp_PolyArray_push(acc, v);
+        sp_PolyArray_push(acc, sp_yield_one(v));
       }
     }
     *out = sp_box_poly_array(acc);
@@ -903,7 +902,7 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
     }
     acc = sp_PolyArray_new_cap(n <= (1 << 20) ? n : 0);
     while (fx_seq_next(&s, &v)) {
-      y = fx_seq_yield(&s, blk, v);
+      y = fx_seq_yield(r, blk, v);
       FX_STOP();
       fx_collect(k, acc, v, y);
     }
@@ -913,6 +912,9 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
   int find = FX_IS("find") || FX_IS("detect");
   if ((find && argc <= 1) || (argc == 0 && (FX_IS("find_index") || FX_IS("index")))) {
     for (sp_int i = 0; fx_seq_next(&s, &v); i++) {
+      /* find and detect ask about a single entry. find_index receives
+         the original arguments, including the empty yield. */
+      if (find && sp_poly_is_pack(v)) v = sp_yield_one(v);
       y = fx_y1(blk, v);
       FX_STOP();
       if (sp_poly_truthy(y)) { *out = find ? v : sp_box_int(i); return 1; }

@@ -335,17 +335,8 @@ static sp_Exception *fx_fiber_exc(int argc, sp_RbVal *argv) {
 /* (several values are marked as one step's, for next_values) */
 static sp_RbVal fx_toenum_step(void *ctx, int argc, sp_RbVal *argv) {
   (void)ctx;
-  sp_RbVal v;
-  if (argc < 2) v = fx_fiber_pack(argc, argv);
-  else {
-    sp_PolyArray *a = sp_PolyArray_new_pack();
-    SP_GC_ROOT(a);
-    for (int i = 0; i < argc; i++) sp_PolyArray_push(a, argv[i]);
-    v = sp_box_poly_array(a);
-  }
-  SP_GC_ROOT_RBVAL(v);
   sp_RbVal got;
-  FX_YIELD(got = sp_Fiber_yield(v));
+  FX_YIELD(got = sp_yielder_yield_v(argc, argv));
   return got;
 }
 
@@ -1844,16 +1835,9 @@ static int fx_fiber_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv,
     return 0;
   case SP_BUILTIN_YIELDER:
     /* y << v answers y; y.yield(v) answers what the next #feed gives */
-    if (FX_IS("<<") && argc == 1) { FX_YIELD(sp_Fiber_yield(argv[0])); *out = r; return 1; }
+    if (FX_IS("<<") && argc == 1) { FX_YIELD(sp_yielder_yield_v(argc, argv)); *out = r; return 1; }
     if (FX_IS("yield") || FX_IS("call")) {
-      sp_RbVal v = argc == 1 ? argv[0] : sp_box_nil();
-      if (argc > 1) {
-        sp_PolyArray *a = sp_PolyArray_new_pack();
-        SP_GC_ROOT(a);
-        for (int i = 0; i < argc; i++) sp_PolyArray_push(a, argv[i]);
-        v = sp_box_poly_array(a);
-      }
-      FX_YIELD(*out = sp_Fiber_yield(v));
+      FX_YIELD(*out = sp_yielder_yield_v(argc, argv));
       return 1;
     }
     return 0;
