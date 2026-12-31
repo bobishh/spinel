@@ -1768,14 +1768,15 @@ static const char *pk_pack_run(PkSrcKind kind, void *arr, const char *fmt, const
     }
   }
   /* Hand back via GC-tracked sp_str_alloc so the main file's GC can free it.
-     A supplied buffer keeps its encoding for raw byte directives. */
+     Report the format's encoding even for a cursor format. The caller
+     applies it to the destination after all conversions have run. */
   char *r = sp_str_alloc(len);
   memcpy(r, buf, len);
   sp_str_set_len(r, len);
   if (encoding == SP_STR_US_ASCII) {
-    if (!initial || sp_str_is_ascii7(initial)) sp_str_mark_ascii7(r);
+    sp_str_mark_ascii7(r);
     sp_str_apply_encoding(r, SP_STR_US_ASCII);
-  } else if (encoding == SP_STR_BINARY && (!initial || sp_str_is_binary(initial))) {
+  } else if (encoding == SP_STR_BINARY) {
     sp_str_mark_binary(r);
     sp_str_born_owner(r)->coderange_unknown = len != 0;
   }

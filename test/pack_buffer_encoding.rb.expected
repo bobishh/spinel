@@ -1,0 +1,11 @@
+[true, [89, 81, 61, 61], "US-ASCII", true, true]
+[true, [195, 169, 89, 81, 61, 61, 10], "US-ASCII", true, true]
+[true, [112, 114, 101, 102, 105, 120], "US-ASCII", true, true]
+[true, [120, 33, 56, 48, 96, 96, 10], "US-ASCII", true, true]
+[true, [195, 169], "US-ASCII", true, true]
+[true, [65], "UTF-8", true, true]
+[true, [112, 114, 101, 102, 105, 120, 65], "UTF-8", true, true]
+[true, [120, 65], "US-ASCII", true, true]
+[true, [97, 65], "US-ASCII", true, true]
+[true, [89, 81, 61, 61, 65], "ASCII-8BIT", true, true]
+FrozenError
