@@ -683,6 +683,7 @@ static int fx_hash_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, 
     *out = fx_hash_box(o);
     return 1;
   }
+  if (argc && (FX_IS("transform_values") || FX_IS("transform_values!"))) fx_arity_error(argc, 0, 0, 0);
   /* transform_keys(mapping) and transform_keys!(mapping): the key of the
      mapping, else the block's answer for the key, else the key itself */
   if (argc > 1 && (FX_IS("transform_keys") || FX_IS("transform_keys!")))
