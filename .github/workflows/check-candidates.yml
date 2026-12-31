@@ -1,4 +1,4 @@
-name: Live Enumerator and typed indexed map gate
+name: Numeric compatibility and exact clamp bounds
 on:
   push:
     branches: [gate-focused]
@@ -17,9 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - branch: live-enumerator-walks
-            head: "7032e8ae48103db6173b7a7ed5542042e4dc4992"
-            tree: "062b4b2b63e06a99af5795f73e3bf393bcced61b"
+          - branch: numeric-compatibility
+            head: "bbc2419b72a3d18e85a6b7825be3b58b6b19b3a7"
+            tree: "b950ae097a5a79338b50716785f22c55d566e6e8"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
