@@ -1,4 +1,4 @@
-name: String and Enumerator gates
+name: String scrub gate
 on:
   push:
     branches: [gate-focused]
@@ -12,20 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "64d02cae9347e50ad4fd44b6a72cc62e8aca8407"
+      BASE: "a0e2bcd5c24f602d6f9a8cba76442719399ee030"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - pr: 21187
-            head: "50d61809d1d6c344d9a6f39652725c83f1021854"
-            tree: "af9667e977796a7f6626b14e32a1e9c90802fca1"
           - pr: 21191
-            head: "8a19e67a4d0067ea48c207bcec09634ce530d812"
-            tree: "c2cce174e11eb410444799f55c2c10e9218f7e80"
-          - pr: 21428
-            head: "2562e6de61a91102bd84aff9ceafdece9b2e9d2e"
-            tree: "9f5004a4028c518abb64fa9072c7812e06933a86"
+            head: "94bce09d80c779e7c556c064934ee02b14b712ff"
+            tree: "8e8b9215034d50b4a930366ad819c5983f007627"
     name: "make gate for #${{ matrix.pr }}"
     steps:
       - uses: actions/checkout@v6
