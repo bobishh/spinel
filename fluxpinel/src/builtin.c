@@ -1206,7 +1206,6 @@ static int fx_fast_call(sp_RbVal r, sp_sym s, int argc, sp_RbVal *argv, sp_RbVal
   if (r.tag != SP_TAG_OBJ || !r.v.p) return 0;
   if (r.cls_id == SP_BUILTIN_STRBUF && argc == 1 && s == fx_ops.shl &&
       a.tag == SP_TAG_OBJ && a.cls_id == SP_BUILTIN_STRBUF && a.v.p && !fx_bsub_tail(a) && fx_fast_obj(r, FX_FAST_STR)) {
-    if (sp_String_is_frozen((sp_String *)r.v.p)) sp_raise_frozen_str(sp_String_cstr((sp_String *)r.v.p));
     *out = sp_poly_str_shl_builtin(r, a);
     return 1;
   }

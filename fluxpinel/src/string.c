@@ -644,7 +644,7 @@ static int fx_string_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv
        from that method would call again. */
     if (FX_IS("<<")) {
       if (!sp_rbval_is_string(r)) fx_str_mut(r, name);
-      if (sp_String_is_frozen((sp_String *)r.v.p)) sp_raise_frozen_str(sp_String_cstr((sp_String *)r.v.p));
+      if (!sp_rbval_is_string(a) && sp_String_is_frozen((sp_String *)r.v.p)) sp_raise_frozen_str(sp_String_cstr((sp_String *)r.v.p));
       if (fx_int_past_fixnum(a)) sp_raise_cls("RangeError", "bignum out of char range");
       *out = sp_poly_str_shl_builtin(r, a);
       return 1;
