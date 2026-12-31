@@ -1,4 +1,4 @@
-name: String and Enumerator compatibility gate
+name: Numeric and shared String compatibility gate
 on:
   push:
     branches: [gate-focused]
@@ -12,21 +12,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "135ce66a551fa84d6932a2136cc4494f77774bbd"
+      BASE: "52c63cfa832223baf245204dc8340a4c200cb502"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - pr: 21187
-            head: "f53d9ebc81228d31313618e0c6bce71f871799c0"
-            tree: "3b06e6ab57b44fe72285e563f702c082a09e4f9e"
-          - pr: 21191
-            head: "6e71c5c6d8f899ff511cdaf0caf78beb8f0d54da"
-            tree: "4586df900ca171439c00f12fa1a50f175a339b86"
-          - pr: 21428
-            head: "2f531fbee435d7bfeb0a295c96cd958b09765d6e"
-            tree: "324d99b2ba11c0e1f03026aa748ff3143a724175"
-    name: "make gate for #${{ matrix.pr }}"
+          - branch: numeric-compatibility
+            head: "7f605bd4853bb20a36fe807698e05b57f247db66"
+            tree: "daa145b315d4ff17ef2575d1d881472072d1140b"
+          - branch: strscan-charpos-mutation
+            head: "c6bd4ba036c0baaf1e829d94af0134334a7997e3"
+            tree: "0e8c2d5e44c01fd777e618cae2776fa7f695b981"
+          - branch: stringio-zero-pread
+            head: "d984182c4f65347e89fc766870d9c90482072895"
+            tree: "d59d7af5aca133b4d3a7091db3b93eb6d86d6ad7"
+    name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
         with:
