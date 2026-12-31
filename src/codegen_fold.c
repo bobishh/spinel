@@ -2274,6 +2274,13 @@ int emit_gsub_block_expr(Compiler *c, int id, Buf *b) {
      since it was written; the subject never was (#4369's rule, at the one site
      that walks a STRING rather than an array). */
   emit_indent(g_pre, g_indent); buf_printf(g_pre, "SP_GC_ROOT_STR(_t%d);\n", ts);
+  /* A literal search need not scan the subject when encodings agree.
+     With different encodings even a miss checks its coderange. */
+  if (strpat || polypat) {
+    emit_indent(g_pre, g_indent);
+    buf_printf(g_pre, "if (_t%d && sp_str_encoding_mode_of(_t%d) != sp_str_encoding_mode_of(_t%d)) sp_str_coderange_checked(_t%d);\n",
+               tnd, ts, tnd, transform && transform->handle ? transform->bytes : ts);
+  }
   emit_indent(g_pre, g_indent); buf_printf(g_pre, "sp_String *_t%d = sp_String_new_empty_like(_t%d); SP_GC_ROOT(_t%d);\n", tout, ts, tout);
   /* (one representation: when the program reads the match registers, every
      turn's match keeps its target, sp_re_set_captures, and a live payload

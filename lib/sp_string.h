@@ -571,7 +571,9 @@ static inline sp_String*sp_String_new_unfrozen(const char*s){
   int64_t len=(int64_t)sp_str_byte_len(s);
   int a7=(len==0)||sp_str_is_ascii7(s);
   int ascii_name=sp_str_ascii_name(s);
+  int unchecked=sp_str_coderange_unknown(s);
   sp_String*r=sp_String_new_inline_len(s,len);
+  r->coderange_unknown=unchecked;
   r->ascii_name=ascii_name;
   if(bin){r->binary=1;sp_fd_publish(r);}
   if(a7)sp_fd_mark_ascii7(r);
