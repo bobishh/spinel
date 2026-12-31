@@ -348,6 +348,7 @@ enum { SP_ENUM_ARY_PAIRS = SP_ENUM_DER_PAIRS, SP_ENUM_ARY_SLICES = SP_ENUM_DER_S
    changed since (sp_enum_ary_walk), and a #next run reads the Array a step
    at a time (sp_enum_ary_pull) (lib/sp_enum_str.c) */
 sp_Enumerator *sp_enum_ary_new(sp_RbVal arr, unsigned char kind, sp_int arg, const char *meth);
+sp_RbVal sp_enum_hash_item(const sp_EnumStr *t, sp_RbVal key, sp_RbVal value, sp_int *cursor);
 /* #next (peek: #peek) of an Enumerator with e->str_tail set: 1 and its item
    in *out when it is an each or reverse_each over an Array, 0 for the
    materialized paths to answer */

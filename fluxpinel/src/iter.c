@@ -19,6 +19,7 @@ typedef struct {
                              finite Enumerator, or a walker over a generator */
   int range;
   int walk;               /* src is a walker (sp_enum_walker_boxed) */
+  sp_EnumStr *collection; /* a saved Array or Hash walk, rooted by src */
   sp_PolyPolyHash *hash;  /* a Hash: src itself, or a poly copy of a typed one */
   sp_int i, last;
   int mark;               /* the frame of a Hash on the path of the walks, which holds the
@@ -93,6 +94,7 @@ static int fx_seq_open(sp_RbVal r, FxSeq *s) {
   s->i = 0;
   s->range = 0;
   s->walk = 0;
+  s->collection = NULL;
   s->hash = NULL;
   if (fx_is_array(r)) return 1;
   /* a String or Symbol Range: the Enumerator of the runtime that steps one
@@ -117,6 +119,15 @@ static int fx_seq_open(sp_RbVal r, FxSeq *s) {
   /* an Enumerator: its items, or one item at a time from a generator, so
      that an endless one stops where the block breaks */
   if (r.tag == SP_TAG_OBJ && r.cls_id == SP_BUILTIN_ENUMERATOR && r.v.p) {
+    /* Each block walk starts at zero and leaves #next and #peek alone.
+       Keep the Hash guard in the caller's frame, as in a direct Hash
+       walk, so a raise unwinds it with the interpreter's other guards. */
+    if (sp_enum_collection_steps(r.v.p)) {
+      SP_GC_ROOT_RBVAL(r);
+      s->collection = sp_enum_str(r.v.p);
+      if (s->collection->ary_hash) s->hash = sp_poly_as_poly_poly_hash(s->collection->ary);
+      return 1;
+    }
     /* a live one (each_char of a String handle) is read as a copy that
        holds its items as they are now */
     r = s->src = sp_box_obj(sp_enum_walk((sp_Enumerator *)r.v.p), SP_BUILTIN_ENUMERATOR);
@@ -170,9 +181,11 @@ static int fx_seq_next(FxSeq *s, sp_RbVal *v) {
   if (s->hash) {
     const sp_int slot = fx_hash_step(s->hash, s->mark);
     if (slot < 0) return 0;
-    *v = fx_pair(s->hash->keys[slot], s->hash->vals[slot]);
+    sp_RbVal key = s->hash->keys[slot], value = s->hash->vals[slot];
+    *v = s->collection ? sp_enum_hash_item(s->collection, key, value, &s->i) : fx_pair(key, value);
     return 1;
   }
+  if (s->collection) return sp_enum_ary_step(s->src.v.p, &s->i, v);
   if (s->i >= sp_poly_length(s->src)) return 0;
   *v = sp_poly_arr_get(s->src, s->i++);
   return 1;
@@ -209,6 +222,13 @@ static sp_RbVal fx_y2(const FxBlock *b, sp_RbVal v, sp_RbVal w) {
   SP_GC_ROOT_RBVAL(argv[0]);
   SP_GC_ROOT_RBVAL(argv[1]);
   return fx_yield(b, 2, argv);
+}
+
+/* each_with_index yields two arguments, while Hash#each yields one pair. */
+static sp_RbVal fx_seq_yield(const FxSeq *s, const FxBlock *b, sp_RbVal v) {
+  if (s->collection && s->collection->e.yields_pair)
+    return fx_y2(b, sp_poly_arr_get(v, 0), sp_poly_arr_get(v, 1));
+  return fx_y1(b, v);
 }
 
 static sp_RbVal fx_pair(sp_RbVal a, sp_RbVal b) {
@@ -574,19 +594,18 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
   int hash_each = fx_is_hash(r) && (FX_IS("each_pair") || FX_IS("each_key") || FX_IS("each_value"));
   if (argc == 0 && (FX_IS("each") || FX_IS("each_with_index") || hash_each) && (fx_is_hash(r) || fx_is_range(r))) {
     SP_GC_ROOT_RBVAL(r);
-    const sp_Range *g = fx_is_range(r) ? (const sp_Range *)r.v.p : NULL;
-    if (g && g->nobeg) sp_raise_cls("TypeError", "can't iterate from NilClass");
+    if (fx_is_hash(r)) {
+      sp_Enumerator *e = FX_IS("each_with_index") ? sp_Enumerator_new_ewi(r, 0) : sp_poly_each_enum(r, name);
+      *out = sp_box_obj(e, SP_BUILTIN_ENUMERATOR);
+      return 1;
+    }
+    const sp_Range *g = (const sp_Range *)r.v.p;
+    if (g->nobeg) sp_raise_cls("TypeError", "can't iterate from NilClass");
     const char *m = sp_sprintf("%s", name);
     SP_GC_ROOT_STR(m);
     sp_Enumerator *e;
-    if (g && (g->noend || (g->fe && g->fend == HUGE_VAL))) e = sp_range_endless_step(sp_box_int(g->first), sp_box_int(1));
-    else if (hash_each && !FX_IS("each_pair")) {
-      sp_PolyPolyHash *h = sp_poly_as_poly_poly_hash(r);
-      sp_PolyArray *a = sp_PolyArray_new();
-      SP_GC_ROOT(a);
-      for (sp_int i = 0; i < SP_HLEN(h); i++) sp_PolyArray_push(a, name[5] == 'k' ? h->keys[h->order[i]] : h->vals[h->order[i]]);
-      e = sp_Enumerator_new_from_items(a);
-    } else e = sp_Enumerator_new_from_items(fx_seq_array(r));
+    if (g->noend || (g->fe && g->fend == HUGE_VAL)) e = sp_range_endless_step(sp_box_int(g->first), sp_box_int(1));
+    else e = sp_Enumerator_new_from_items(fx_seq_array(r));
     SP_GC_ROOT(e);
     if (FX_IS("each_with_index")) e = sp_Enumerator_with_index(e, 0);
     sp_enum_with_src(e, r, m);
@@ -663,6 +682,11 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
   if (argc == 0 && fx_blockless(r, name, out)) return 1;
   if (argc != 0 || !fx_collector_kind(name) || (!fx_is_array(r) && !fx_is_hash(r) && !fx_is_range(r))) return 0;
   SP_GC_ROOT_RBVAL(r);
+  if ((FX_IS("map") || FX_IS("collect")) && !fx_is_range(r)) {
+    sp_Enumerator *e = sp_enum_ary_new(r, SP_ENUM_ARY_EACH, 0, FX_IS("map") ? SPL("map") : SPL("collect"));
+    *out = sp_box_obj(e, SP_BUILTIN_ENUMERATOR);
+    return 1;
+  }
   sp_PolyArray *a = fx_seq_array(r);
   SP_GC_ROOT(a);
   const char *m = sp_sprintf("%s", name);
@@ -768,8 +792,11 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
     *out = memo ? argv[0] : fx_collect_done(k, acc);
     return 1;
   }
-  if (argc == 0 && (FX_IS("each") || FX_IS("each_entry") || (s.hash && FX_IS("each_pair")))) {
-    while (fx_seq_next(&s, &v)) { fx_y1(blk, v); FX_STOP(); }
+  if (argc == 0 && (FX_IS("each") || FX_IS("each_entry") || (fx_is_hash(r) && FX_IS("each_pair")))) {
+    while (fx_seq_next(&s, &v)) {
+      if (FX_IS("each_entry")) fx_y1(blk, v); else fx_seq_yield(&s, blk, v);
+      FX_STOP();
+    }
     /* each_entry is a method of Enumerable: it answers its receiver, an
        Enumerator too */
     *out = FX_IS("each_entry") ? r : fx_walk_answer(r, s.src);
@@ -843,7 +870,7 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
     }
     acc = sp_PolyArray_new_cap(n <= (1 << 20) ? n : 0);
     while (fx_seq_next(&s, &v)) {
-      y = fx_y1(blk, v);
+      y = fx_seq_yield(&s, blk, v);
       FX_STOP();
       fx_collect(k, acc, v, y);
     }

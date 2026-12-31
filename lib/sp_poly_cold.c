@@ -11551,6 +11551,16 @@ sp_bool sp_enum_hash_holds(sp_RbVal h, sp_int i, sp_RbVal pair) {
   return p->data[0].tag == k.tag && p->data[0].cls_id == k.cls_id && p->data[0].v.i == k.v.i &&
          p->data[1].tag == v.tag && p->data[1].cls_id == v.cls_id && p->data[1].v.i == v.v.i;
 }
+/* A Hash walk in a Fiber and a walk of an interpreted block use different
+   cursors. Both yield the same item for a surviving key. */
+sp_RbVal sp_enum_hash_item(const sp_EnumStr *t, sp_RbVal key, sp_RbVal value, sp_int *cursor) {
+  if (t->ary_kind == SP_ENUM_HASH_KEYS) return key;
+  if (t->ary_kind == SP_ENUM_HASH_VALUES) return value;
+  sp_RbVal item = sp_poly_entry_pair(key, value);
+  if (t->ary_kind != SP_ENUM_ARY_PAIRS) return item;
+  SP_GC_ROOT_RBVAL(item);
+  return sp_poly_entry_pair(item, sp_box_int(t->ary_arg + (*cursor)++));
+}
 /* Use the same key cursor and insertion guard as a direct Hash walk.
    A suspended yield keeps the guard active across external #next calls. */
 static void sp_enum_hash_each_gen(sp_Fiber *f) {
@@ -11567,14 +11577,12 @@ static void sp_enum_hash_each_gen(sp_Fiber *f) {
   SP_GC_ROOT_RBVAL(value);
   sp_PolyArray *mapped = !strcmp(e->meth, "map") || !strcmp(e->meth, "collect") ? sp_PolyArray_new() : NULL;
   SP_GC_ROOT(mapped);
-  sp_int index = t->ary_arg;
+  sp_int index = 0;
   for (sp_int i = 0; i < sp_PolyArray_length(keys); i++) {
     sp_RbVal key = keys->data[i];
     if (!sp_hash_snapshot_value(h, &cursor, key, &value)) continue;
-    sp_RbVal item = t->ary_kind == SP_ENUM_HASH_KEYS ? key : t->ary_kind == SP_ENUM_HASH_VALUES ? value :
-                    sp_poly_entry_pair(key, value);
+    sp_RbVal item = sp_enum_hash_item(t, key, value, &index);
     SP_GC_ROOT_RBVAL(item);
-    if (t->ary_kind == SP_ENUM_ARY_PAIRS) item = sp_poly_entry_pair(item, sp_box_int(index++));
     sp_RbVal answer = sp_Fiber_yield(item);
     if (mapped) sp_PolyArray_push(mapped, answer);
   }
