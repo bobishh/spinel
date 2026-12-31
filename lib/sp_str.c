@@ -738,8 +738,8 @@ const char*sp_str_bytesplice(const char*s,sp_int start,sp_int len,const char*val
 /* String#ascii_only?: 1 iff every byte is in the 7-bit ASCII range. */
 int sp_str_ascii_only(const char *s) {
   if (!s) return 1;
-  if (sp_str_is_ascii7(s)) return 1;
   sp_str_coderange_checked(s);
+  if (sp_str_is_ascii7(s)) return 1;
   return sp_str_check_ascii(s, sp_str_byte_len(s));
 }
 /* The longest string a caller-sized operation builds: String#*, and the

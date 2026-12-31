@@ -203,6 +203,7 @@ char *sp_str_bin_cat_like(const char *s, const char *rep, char *r);   /* a subst
    that encoding is binding. Never rescan the accumulated prefix. */
 static inline void sp_join_enc_step(int *mode, int *high, const char *part, size_t len,
                                     int encoding, int ascii) {
+  sp_str_coderange_checked(part);
   if (!len || ascii || (*high && encoding == *mode) || sp_bytes_all_ascii(part, len)) return;
   if (*high) {
     static const char *const names[] = { "UTF-8", "BINARY (ASCII-8BIT)", "US-ASCII" };
@@ -211,6 +212,16 @@ static inline void sp_join_enc_step(int *mode, int *high, const char *part, size
   }
   *mode = encoding;
   *high = 1;
+}
+/* A join of strings starts with a known coderange. A mixed join can
+   establish one when a high byte selects a new encoding. Assigning the
+   final tag to a fresh buffer must not undo this knowledge. */
+static inline const char *sp_join_result(const char *s, int mode, int high, int known) {
+  if (!high) sp_str_mark_ascii7(s);
+  const char *out = sp_str_apply_encoding(s, mode);
+  if (known) sp_str_coderange_checked(out);
+  else sp_str_coderange_changed(sp_str_encoding_owner(out));
+  return out;
 }
 /* the common step inline: a part in the encoding so far keeps it */
 static inline int sp_str_enc_step_i(int state, const char *acc, size_t acc_len, const char *part, size_t part_len, int part_bin) {

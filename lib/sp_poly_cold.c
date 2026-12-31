@@ -6177,11 +6177,13 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
      then allocate once and copy/format directly without an intermediate
      sp_String buffer or per-integer GC strings. Not where the program
      reopens a builtin's #to_s, which an element converts through below. */
+  const char *first = sp_rbval_string_bytes(a->data[0]);
+  int initial = first ? sp_str_encoding_mode_of(first) : SP_STR_US_ASCII;
   if (!sp_builtin_display_fn) {
     size_t total = 0;
     int st = SP_STR_US_ASCII;
     int acc_non_ascii = 0;
-    int fast_ok = 1;
+    int fast_ok = 1, strings = 1;
     for (sp_int i = 0; i < n; i++) {
       if (i > 0 && sl > 0) {
         sp_join_enc_step(&st, &acc_non_ascii, sep, sl, sep_mode, sep_a7);
@@ -6200,13 +6202,14 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
           total += el;
         }
       } else if (e.tag == SP_TAG_INT) {
+        strings = 0;
         sp_int iv = e.v.i;
         uint64_t u = iv < 0 ? (uint64_t)(-(iv + 1)) + 1 : (uint64_t)iv;
         size_t nd = (size_t)sp_u64_ndigits(u) + (iv < 0);
         if (total > SIZE_MAX - nd) sp_oom_die();
         total += nd;
       } else if (e.tag == SP_TAG_NIL) {
-        /* nil joins as "" */
+        strings = 0;  /* nil joins as "" */
       } else {
         fast_ok = 0;
         break;
@@ -6234,8 +6237,7 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
           sp_u64_write_back(p, u);
         }
       }
-      if (!acc_non_ascii) sp_str_mark_ascii7(r);
-      return sp_str_apply_encoding(r, st);
+      return sp_join_result(r, st, acc_non_ascii, strings || st != initial);
     }
   }
 
@@ -6264,7 +6266,7 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
     if (est > s->cap) sp_fd_grow(s, est);
   }
   int st = SP_STR_US_ASCII;   /* the joined encoding, part by part (sp_join_enc_step) */
-  int acc_non_ascii = 0;
+  int acc_non_ascii = 0, strings = 1;
   const char *part = NULL;
   SP_GC_ROOT_STR(part);
   for (sp_int i = 0; i < a->len; i++) {
@@ -6279,6 +6281,7 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
       }
     }
     sp_RbVal e = a->data[i];
+    if (!sp_rbval_is_string(e)) strings = 0;
     /* an element of a builtin class whose #to_s the program reopens converts
        through it, as CRuby's join calls the element's to_s (not a String,
        whose join reads it as it is, nor an Array, which joins its elements) */
@@ -6377,8 +6380,7 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
      heap string instead (#3151). */
   sp_poly_recur_pop(rmark);
   char *r = (char *)sp_str_from_bytes(s->data, (size_t)s->len);
-  if (!acc_non_ascii && r) sp_str_mark_ascii7(r);
-  return sp_str_apply_encoding(r, st);
+  return sp_join_result(r, st, acc_non_ascii, strings || st != initial);
 }
 const char *sp_PolyArray_join(sp_PolyArray *a, const char *sep) { return sp_PolyArray_join_in(a, sep, 0); }
 

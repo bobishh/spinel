@@ -893,10 +893,10 @@ void sp_IntArray_unshift_nil(sp_IntArray*a){SP_GC_ROOT(a);if (SP_UNLIKELY(!a)) s
 /* Integers, Floats and nil contribute only ASCII bytes. A separator
    determines the result encoding only if it contributes a high byte. */
 static const char *sp_numeric_join_result(const char *r, sp_int n, const char *sep) {
-  if (n > 1 && sep && !sp_str_is_ascii7(sep) && !sp_bytes_all_ascii(sep, sp_str_byte_len(sep)))
-    return sp_str_apply_encoding(r, sp_str_encoding_mode_of(sep));
-  sp_str_mark_ascii7(r);
-  return sp_str_apply_encoding(r, SP_STR_US_ASCII);
+  int mode = SP_STR_US_ASCII, high = 0;
+  if (n > 1 && sep)
+    sp_join_enc_step(&mode, &high, sep, sp_str_byte_len(sep), sp_str_encoding_mode_of(sep), sp_str_is_ascii7(sep));
+  return sp_join_result(r, mode, high, n == 0 || high);
 }
 /* A nil element joins as nil.to_s, the empty string, the way the Array's
    inspect renders it as nil. Two-pass exact-size write into sp_str_alloc. */
@@ -1601,8 +1601,7 @@ const char*sp_StrArray_join(sp_StrArray*a,const char*sep){
       }
     }
   }
-  if (!high) sp_str_mark_ascii7(r);
-  return sp_str_apply_encoding(r, st);
+  return sp_join_result(r, st, high, 1);
 }
 /* An element is rooted as one (SP_GC_ROOT): it is the handle,
    which SP_GC_ROOT_STR read as bytes and kept nothing of, so the handle
