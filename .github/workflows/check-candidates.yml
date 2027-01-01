@@ -1,4 +1,4 @@
-name: Spinel translation gate on dc4b2271a
+name: Spinel stored range gate on ff96a02e9
 on:
   push:
     branches: [gate-focused]
@@ -12,14 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "dc4b2271a8b986524bbfc8c66e140f00ceebd034"
+      BASE: "ff96a02e9484bd7305f9c6a5280c3e6a0343625c"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - branch: translation-complement
-            head: "bd7438df5c8e97dbff9eefbd184f29ca791c7d4d"
-            tree: "069c7ea9de6e2fa5372def9da96e47837f1844bb"
+          - branch: stored-float-range-end
+            head: "d8a5d42e75b8010189727fc3cd036bfd8905e486"
+            tree: "1f9a4ae052882d3ea1683ee543870dfa82ed2fc9"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
