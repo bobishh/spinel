@@ -1,4 +1,4 @@
-name: Spinel draft gates on 65e83c67f
+name: Spinel translation gate on 46797c61e
 on:
   push:
     branches: [gate-focused]
@@ -12,45 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "65e83c67f7eda69ceb686a2d8d7fe262e909fe45"
+      BASE: "46797c61ebd684b6464c5944e8c6acb54ed57717"
     strategy:
       fail-fast: false
-      max-parallel: 4
       matrix:
         include:
-          - branch: queue-pop-argument
-            head: "18a036941c40c0721bd4c5a0485a4c17ce590b0b"
-            tree: "6e2b09a285660639b54d49b7b608357210a01773"
-          - branch: string-range-membership
-            head: "d3a00ed35a82b2188680e3593b426b381eedc71f"
-            tree: "b17c022b623e0feefda4f1c2fa9321cc29c9ebdc"
-          - branch: regexp-escape-encoding
-            head: "c546daa0fd61a34018770364f210174575e5fc27"
-            tree: "ff6855840128fb4927d630bb8dd4aaac3ceb3f85"
-          - branch: string-slice-boxed-length
-            head: "0052942edcf09fbb45de9ca27cc6dcd739fd9c1b"
-            tree: "af641c8f9ed9eb5ee24a755eeb36b457d9f45353"
           - branch: translation-complement
-            head: "080a04a37f930bfd67df957d32707c70782b47a7"
-            tree: "4bac08a9ad4201f7bd6deca10d6d0f46f6ddaf2a"
-          - branch: integer-inspect-radix
-            head: "4d6a72701a456395356f0d35584542c9bcb30b28"
-            tree: "4037d3bd7494014e17d9a2ab19a198d3542e289b"
-          - branch: signed-hex-string-float
-            head: "ffa287c4c45037908c6434a205d14c9954f477a2"
-            tree: "4a70cef7df785e5f230a2808af622f1f796aecc5"
-          - branch: nullable-number-arguments
-            head: "d4f0195ca017387097f861d950a8eedd9dba35bd"
-            tree: "a07e4cdfbdec4f1d7b7d632720eac8262c9caa47"
-          - branch: boxed-arity-arguments
-            head: "c8515b14b9c8109003a6db4122013752f5d67fde"
-            tree: "d08a48036cf50d191d0553eeaf169ac18303edcd"
-          - branch: enumerator-rest-values
-            head: "76bf93c6c0a0827254b365aeda0cb6124c4354d5"
-            tree: "3da000a8deba782b8b9c2ea3f8946892e6ec5844"
-          - branch: fetch-index-block-binding
-            head: "6f5a158b26007302c86357f9463d7757ef3a8517"
-            tree: "80f743246deeb4011c69e9d8c9bfb57a62d694ba"
+            head: "5ec97184a15f95959bb55b78248e06b4c6e5ab78"
+            tree: "b702e2a3bd8b194c1110e81f55f0ae1a70dd1307"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
@@ -64,7 +33,7 @@ jobs:
       - name: Check candidate and install dependencies
         run: |
           test "$(git rev-parse HEAD)" = "${{ matrix.head }}"
-          git fetch --no-tags --depth=512 https://github.com/matz/spinel.git "$BASE"
+          git fetch --no-tags --depth=768 https://github.com/matz/spinel.git "$BASE"
           git checkout --detach "$BASE"
           git -c user.name=gate -c user.email=gate@localhost merge --no-commit --no-ff "${{ matrix.head }}"
           test "$(git write-tree)" = "${{ matrix.tree }}"
