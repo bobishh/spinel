@@ -1,4 +1,4 @@
-name: Spinel translation and scrub gates on 41666bb61
+name: Spinel translation and integer radix gates on 8ae540886
 on:
   push:
     branches: [gate-focused]
@@ -12,17 +12,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "41666bb616ff9f39a77e3c1932b9f712ef1bfc56"
+      BASE: "8ae540886c98615730ba25157d6480a51eb72172"
     strategy:
       fail-fast: false
       matrix:
         include:
           - branch: translation-complement
-            head: "e2f06bdd5e056d1d59d394342803bec6e10d5648"
-            tree: "c997218c0bfc28bea029eb9e590f9f35e8e98233"
-          - branch: scrub-repl-encoding
-            head: "1d49c09987ef0ece4f3404ffd0c9fa1e2e83ea02"
-            tree: "1713b2c3302dec84ce6f1d88b54220b7ae1ae96f"
+            head: "67c5cc76116aea4e1239a79e86e5071c012a58b8"
+            tree: "48210f4547c7ec97051cde78030086e02fc4e190"
+          - branch: integer-inspect-radix
+            head: "4232337ecb0bf67abd5377c96a728a0a83931827"
+            tree: "43e28b6cc58096169939ae5f8d53923d3473b150"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
