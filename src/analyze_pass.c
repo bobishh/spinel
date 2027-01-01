@@ -39666,7 +39666,14 @@ static int infer_bp_resolve_user_target(Compiler *c, const NodeTable *nt, int id
                                          ty_block_yield(TY_POLY_POLY_HASH, name, byt, 4) > 0))
           bdflt = 1; }
       if (rt0 == TY_POLY && !poly_enum_op_for(name) && poly_blk_prearm_name(name) && !sp_streq(name, "synchronize"))
-        pre_ty = sp_streq(name, "each_line") || sp_streq(name, "each_char") ? TY_STRING : TY_INT;
+        pre_ty = sp_streq(name, "each_line") || sp_streq(name, "each_char") || sp_streq(name, "chars") || sp_streq(name, "lines") ||
+                 sp_streq(name, "grapheme_clusters") || sp_streq(name, "each_grapheme_cluster") ? TY_STRING : TY_INT;
+      /* (the builtin's arm gives one value: a second parameter may be left nil, whatever the method yields) */
+      if (pre_ty != TY_UNKNOWN) {
+        BlockSig us;
+        block_sig(c, nt_ref(nt, block, "parameters"), 0, &us);
+        if (us.P + us.O + us.Q + us.nk > 1) { bdflt = 1; pre_ty = TY_UNKNOWN; }
+      }
       if (rt0 == TY_POLY && is_int_step(name)) {
         BlockSig bs;
         block_sig(c, nt_ref(nt, block, "parameters"), 0, &bs);

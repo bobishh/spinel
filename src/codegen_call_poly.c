@@ -5647,7 +5647,7 @@ static int emit_poly_method_dispatch0(Compiler *c, int id, const char *name,
   buf_printf(b, "%s; ", tr_o ? oint_nil(ret) : is_scalar_ret(ret) ? default_value_from_compiler(c, ret) : "0");
   int pa_frame0 = g_plan_check ? pa_begin(id) : -1;
   int sv_csd0 = g_cg.fn.cls_tag_skip;
-  if (!ps.own) emit_poly_prearms0(c, id, name, &ps, ret, tv, tr, b);
+  if (!ps.own) emit_poly_prearms0(c, id, name, &ps, ret, tv, tr, blk_tmp0, b);
   emit_poly_prearms0_blk(c, id, name, &ps, ret, tv, tr, blk_tmp0, b);
   if (!ps.own) emit_poly_str_prearm(c, id, recv, name, 0, NULL, NULL, NULL, NULL, ret, tv, tr, b);
   emit_poly_bigint_prearm(c, id, 0, &(PolyArgs){0}, blk_tmp0, ret, tv, tr, b);
@@ -6043,7 +6043,7 @@ static int emit_poly_method_dispatch_n(Compiler *c, int id, const NodeTable *nt,
     buf_puts(b, "; ");
   }
   ptemps.kwh_tmp = emit_poly_callable_kwh_decl(c, name, &ps, &ptemps, &D.kw, b);
-  if (!ps.own) emit_poly_prearms_n(c, id, name, &ps, &ptemps, &D.kw, b);
+  if (!ps.own) emit_poly_prearms_n(c, id, name, &ps, &ptemps, &D.kw, blk_tmp2, b);
   int sv_csd2 = g_cg.fn.cls_tag_skip;
   emit_poly_prearms_n_blk(c, id, name, &ps, &ptemps, D.atmp, D.atmp_ty, &D.kw, D.htmp,
                           D.is_setter_val, D.splat_a, D.splat_last, D.stk, blk_tmp2, b);

@@ -213,7 +213,7 @@ static const char *pa_kind_name(int k) {
 static void pa_arm_text(Compiler *c, const PolyArm *a, char *out, size_t n) {
   static const char *const fam[] = { "len", "empty", "class-named", "class-reflect", "ostruct", "to_a",
                                      "io-rewind", "io-puts", "io-zero", "reduce", "int-chr", "str-transform",
-                                     "split", "enum-proc", "synchronize", "callable", "class-members",
+                                     "split", "str-units", "enum-proc", "synchronize", "callable", "class-members",
                                      "len-cases", "clear", "empty-cases", "compare_by_identity?",
                                      "default exc-gated", "default enum-each", "default to_s", "default case-conv", "default numeric",
                                      "default digits", "default array-transform", "default predicate",
@@ -222,7 +222,7 @@ static void pa_arm_text(Compiler *c, const PolyArm *a, char *out, size_t n) {
                                      "each_index", "join", "alive?", "kill", "status", "queue", "io-read",
                                      "io-flush", "io-close", "enum-to_a", "condvar", "thread-reader",
                                      "cover?", "try_convert", "gcdlcm", "unpack1", "include?", "str-delete",
-                                     "str-partition", "str-setop", "store", "str-encode", "str-split",
+                                     "str-partition", "str-setop", "store", "str-encode", "str-split", "str-scan",
                                      "int-bitref", "str-aset", "index-cases", "io-read_nonblock", "io-readpartial", "io-readpartial(buf)",
                                      "io-setsockopt", "io-write",
                                      "io-syswrite", "io-print", "io-putc", "io-printf", "io-seek/read", "unshift", "push",
@@ -1730,7 +1730,17 @@ static void emit_pre0_container_reduce(Compiler *c, int id, const char *name, co
    with the name), Integer#chr on SP_TAG_INT (#3328, avoids "65".chr == "6"),
    and String#split (#3394; with a block yields pieces and returns the String). */
 static void emit_pre0_str_zero(Compiler *c, int id, const char *name, int is_chr, int is_split,
-                               TyKind ret, int tv, int tr, Buf *b) {
+                               TyKind ret, int tv, int tr, int blk_tmp0, Buf *b) {
+  /* (with a block chars, bytes, lines and their kin hand it each unit, and the answer is the String) */
+  const char *units = ret == TY_POLY ? poly_str_units_call(name, nt_ref(c->nt, id, "block") >= 0) : NULL;
+  if (units) {
+    if (g_plan_check) pa_observe(PA_BUILTIN, PA_KEY_BUILTIN + PB_STR_UNITS, -1, TY_UNKNOWN, PC_SAME);
+    buf_puts(b, "if ("); emit_str_kind_test(c, name, str_own_vis(c, id), b, "_t%d", tv);
+    buf_printf(b, ") _t%d = sp_poly_str_units_proc(_t%d, %s, ", tr, tv, units);
+    if (blk_tmp0 >= 0) buf_printf(b, "_t%d);\nelse ", blk_tmp0);
+    else buf_puts(b, "NULL);\nelse ");
+    return;
+  }
   const BuiltinZeroOp *str_op = bop_zero_find(TY_STRING, name);
   if (str_op && (ret == TY_POLY || ret == str_op->result)) {
     if (is_chr) {
@@ -1766,7 +1776,7 @@ static void emit_pre0_str_zero(Compiler *c, int id, const char *name, int is_chr
 }
 
 void emit_poly_prearms0(Compiler *c, int id, const char *name, const PolySpecials0 *ps, TyKind ret,
-                        int tv, int tr, Buf *b) {
+                        int tv, int tr, int blk_tmp0, Buf *b) {
   const NodeTable *nt = c->nt;
   enum {
     P0_NONE = 0, P0_COUNT, P0_SIZE, P0_NAME, P0_PUTS, P0_GETBYTE,
@@ -1833,7 +1843,7 @@ void emit_poly_prearms0(Compiler *c, int id, const char *name, const PolySpecial
       emit_pre0_container_reduce(c, id, name, pa, ret, tv, tr, b);
   }
   if (!str_reopen_owns)
-    emit_pre0_str_zero(c, id, name, pop == P0_CHR, pop == P0_SPLIT, ret, tv, tr, b);
+    emit_pre0_str_zero(c, id, name, pop == P0_CHR, pop == P0_SPLIT, ret, tv, tr, blk_tmp0, b);
 }
 
 /* The proc a boxed callable's pre-arm hands an invocation with a
@@ -1887,7 +1897,7 @@ int emit_poly_dispatch_block(Compiler *c, int id, const char *name, int zero_arg
        even when every user arm ignores it. Stage the same Proc for both. */
     if (zero_arg && blk_tmp < 0 && poly_blk_prearm_name(name))
       blk_tmp = hoist_dispatch_blk_proc(c, id, cblk);
-    if (blk_tmp < 0 && nt_call_has_block_arg(nt, id) && poly_count_needs_blk(c, id, name))
+    if (blk_tmp < 0 && nt_call_has_block_arg(nt, id) && (is_scan_name(name) || poly_count_needs_blk(c, id, name)))
       blk_tmp = hoist_dispatch_blk_proc(c, id, cblk);
   }
   if (callable_shape) blk_tmp = callable_prearm_blk(c, id, name, blk_tmp);
@@ -3049,7 +3059,7 @@ static void emit_pre_n_index(Compiler *c, int id, const char *name, int str_buil
   }
 }
 
-void emit_poly_prearms_n(Compiler *c, int id, const char *name, const PolySpecialsN *ps, const PolyTemps *T, const PolyKw *kw, Buf *b) {
+void emit_poly_prearms_n(Compiler *c, int id, const char *name, const PolySpecialsN *ps, const PolyTemps *T, const PolyKw *kw, int blk_tmp2, Buf *b) {
   const NodeTable *nt = c->nt;
   enum { PRN_NONE = 0, PRN_ORANGE_SKIP, PRN_INCLUDE_P, PRN_CASE_EQ, PRN_COUNT };
   static const PolyNameArm k_pre_n[] = {
@@ -3188,6 +3198,20 @@ void emit_poly_prearms_n(Compiler *c, int id, const char *name, const PolySpecia
     else buf_printf(b, "sp_box_str_array(%s)", call.p);
     buf_puts(b, "; }\nelse ");
     free(call.p);
+  }
+
+  /* String#scan(pat, &b): each match goes to the Proc, and the answer is the String (the matches where b is nil) */
+  if (str_builtin && ps->strscan && ret == TY_POLY) {
+    if (g_plan_check) pa_observe(PA_BUILTIN, PA_KEY_BUILTIN + PB_STR_SCAN, -1, TY_UNKNOWN, PC_SAME);
+    buf_puts(b, "if ("); emit_str_kind_test(c, name, str_own_vis(c, id), b, "_t%d", tv);
+    buf_puts(b, ") { ");
+    Buf pat = {0};
+    int held = poly_case_arg_boxed(c, T, kw, 0, &pat, b);
+    buf_printf(b, "_t%d = sp_poly_str_scan_proc(_t%d, %s, ", tr, tv, pat.p);
+    if (blk_tmp2 >= 0) buf_printf(b, "_t%d);", blk_tmp2);
+    else buf_puts(b, "NULL);");
+    buf_printf(b, "%s }\nelse ", held ? " }" : "");
+    free(pat.p);
   }
 
   if (ps->index) emit_pre_n_index(c, id, name, str_builtin, T, b);
@@ -4840,7 +4864,7 @@ void emit_poly_defaults_n(Compiler *c, int id, int recv, const char *name, const
      mislabelled raise (#3394). */
   if (ps->own ||
       (!ps->pred && !(ps->strftime && ps->ncand == 0) && !is_aref && !is_aref2 && !is_fetch && !ps->include &&
-       !ps->push && !ps->cover && !ps->gcdlcm && !ps->strdel && !ps->strsplit &&
+       !ps->push && !ps->cover && !ps->gcdlcm && !ps->strdel && !ps->strsplit && !ps->strscan &&
        !ps->pdelete && !ps->pdig && !ps->pvalues_at && !ps->pfirstn && !ps->pmerge)) {
     emit_poly_default_generic(c, id, recv, name, ps->own, da, T, kw, splat_a, blk_tmp2,
                               is_setter_val, ps->arr_index, pa_frame, b);
