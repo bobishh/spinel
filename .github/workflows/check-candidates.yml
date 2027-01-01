@@ -1,4 +1,4 @@
-name: Spinel translation and Enumerator gates on 8d7c0e654
+name: Spinel translation gate on 2d52f2366
 on:
   push:
     branches: [gate-focused]
@@ -12,17 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "8d7c0e6543bf8d3f7e6bb21777b9c9e2aa68dbd1"
+      BASE: "2d52f23664d4b06e12ae4a318ef3862e8fb4fa76"
     strategy:
       fail-fast: false
       matrix:
         include:
           - branch: translation-complement
-            head: "33e65cf33670e3f7270b73aa01cad1f9ec384b2f"
-            tree: "e5cc1ecaaacc784257c569f024d77be6406dcb2a"
-          - branch: live-enumerator-walks
-            head: "3f55ee1033f080179eb0bc617f2e3ab9258b30d5"
-            tree: "da204ce6e6081f02d2a27bcc1cc8dd117ed704aa"
+            head: "a1b19ff62c787f0b4461b7ec49314e0d669e5596"
+            tree: "ec7115aeef1141002d8e3e8602aecdf12fc74686"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
