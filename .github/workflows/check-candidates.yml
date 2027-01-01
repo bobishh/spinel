@@ -1,4 +1,4 @@
-name: Spinel translation gate on 12009d971
+name: Spinel translation gate on 89a0273e7
 on:
   push:
     branches: [gate-focused]
@@ -12,14 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "12009d97137c9c6fb06443f6ca030c3f0bb4e0b6"
+      BASE: "89a0273e74fe24715b4e749ee7f7498058dd3d50"
     strategy:
       fail-fast: false
       matrix:
         include:
           - branch: translation-complement
-            head: "e426f3bf6f992cdd3a2a6d13269175d7c3357205"
-            tree: "6020459f87bf818a4687e25d1c6d5dc45691208e"
+            head: "bb76f247a0ff48c1a996d81fc2c0cb80c5fc42b6"
+            tree: "545f6c0ea431319126f8b030395e97ab73677644"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
