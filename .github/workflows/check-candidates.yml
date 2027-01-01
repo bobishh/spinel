@@ -1,4 +1,4 @@
-name: Spinel translation and integer radix gates on 8ae540886
+name: Spinel string, regexp and stored range gates on b4606228f
 on:
   push:
     branches: [gate-focused]
@@ -12,17 +12,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "8ae540886c98615730ba25157d6480a51eb72172"
+      BASE: "b4606228f907a4f9bf252726d18e713a86d3529b"
     strategy:
       fail-fast: false
       matrix:
         include:
           - branch: translation-complement
-            head: "67c5cc76116aea4e1239a79e86e5071c012a58b8"
-            tree: "48210f4547c7ec97051cde78030086e02fc4e190"
-          - branch: integer-inspect-radix
-            head: "4232337ecb0bf67abd5377c96a728a0a83931827"
-            tree: "43e28b6cc58096169939ae5f8d53923d3473b150"
+            head: "37fc879ba74e84405c27ec6a87bc41ff00762d43"
+            tree: "fad456f3b162bef3b6b5a4313bee7bb1424df80f"
+          - branch: signed-hex-string-float
+            head: "5c03bf55367099dcfcbacb35b555caad7bae0f86"
+            tree: "a43657ac48e57153be6ffe28b1c374f65f4093c0"
+          - branch: regexp-escape-encoding
+            head: "9768560308afd7894eb64d387020bea2e61f1b88"
+            tree: "00974d1cfaa034a317118c079ad366d749679dcc"
+          - branch: stored-float-range-end
+            head: "efae0c2dfdd92a28a511200e2669c3c68af222f5"
+            tree: "e096227f67fd83d7a4ad32219a323788236ad7aa"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
