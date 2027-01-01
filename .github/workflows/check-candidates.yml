@@ -1,4 +1,4 @@
-name: Spinel stored range gate on ff96a02e9
+name: Spinel range, delete and dig gates on 6b632012a
 on:
   push:
     branches: [gate-focused]
@@ -12,14 +12,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "ff96a02e9484bd7305f9c6a5280c3e6a0343625c"
+      BASE: "6b632012a2505bee5ff5df4764b4229f7dff7db0"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - branch: stored-float-range-end
-            head: "d8a5d42e75b8010189727fc3cd036bfd8905e486"
-            tree: "1f9a4ae052882d3ea1683ee543870dfa82ed2fc9"
+          - branch: string-range-membership
+            head: "5981b061657288f941d3da683b564f38fd15600e"
+            tree: "32b3286b0bce702b8049093801bf9caba9616631"
+          - branch: delete-frozen-array-miss
+            head: "e0f3974a34b006410779a19cc8b944387cc9e224"
+            tree: "2ce3329cda33376efe734a5a988c7f675f10a73d"
+          - branch: dig-through-struct-members
+            head: "86a1a265a0244b789416af17645ff6b538d620d6"
+            tree: "03d7a3052feccba2ed43e55681282b83aaa6b271"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
@@ -33,7 +39,7 @@ jobs:
       - name: Check candidate and install dependencies
         run: |
           test "$(git rev-parse HEAD)" = "${{ matrix.head }}"
-          git fetch --no-tags --depth=128 https://github.com/matz/spinel.git "$BASE"
+          git fetch --no-tags --depth=1024 https://github.com/matz/spinel.git "$BASE"
           git checkout --detach "$BASE"
           git -c user.name=gate -c user.email=gate@localhost merge --no-commit --no-ff "${{ matrix.head }}"
           test "$(git write-tree)" = "${{ matrix.tree }}"
