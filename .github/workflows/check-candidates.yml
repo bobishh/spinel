@@ -1,4 +1,4 @@
-name: Spinel string, regexp and stored range gates on b4606228f
+name: Spinel translation gate on 12009d971
 on:
   push:
     branches: [gate-focused]
@@ -12,23 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "b4606228f907a4f9bf252726d18e713a86d3529b"
+      BASE: "12009d97137c9c6fb06443f6ca030c3f0bb4e0b6"
     strategy:
       fail-fast: false
       matrix:
         include:
           - branch: translation-complement
-            head: "37fc879ba74e84405c27ec6a87bc41ff00762d43"
-            tree: "fad456f3b162bef3b6b5a4313bee7bb1424df80f"
-          - branch: signed-hex-string-float
-            head: "5c03bf55367099dcfcbacb35b555caad7bae0f86"
-            tree: "a43657ac48e57153be6ffe28b1c374f65f4093c0"
-          - branch: regexp-escape-encoding
-            head: "9768560308afd7894eb64d387020bea2e61f1b88"
-            tree: "00974d1cfaa034a317118c079ad366d749679dcc"
-          - branch: stored-float-range-end
-            head: "efae0c2dfdd92a28a511200e2669c3c68af222f5"
-            tree: "e096227f67fd83d7a4ad32219a323788236ad7aa"
+            head: "e426f3bf6f992cdd3a2a6d13269175d7c3357205"
+            tree: "6020459f87bf818a4687e25d1c6d5dc45691208e"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
