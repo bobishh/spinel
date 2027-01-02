@@ -301,6 +301,18 @@ static void fx_array_replace(sp_RbVal r, sp_PolyArray *src) {
 #define FX_IS(s) (!strcmp(name, (s)))
 #define FX_STOP() do { if (L.ctl != FX_CTL_NONE) { *out = sp_box_nil(); return 1; } } while (0)
 
+/* A call that forwards its arguments only when iteration starts. */
+static sp_RbVal fx_deferred_enum(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, int sized) {
+  SP_GC_ROOT_RBVAL(r);
+  sp_PolyArray *ea = sp_PolyArray_new();
+  SP_GC_ROOT(ea);
+  sp_PolyArray_push(ea, sp_box_sym(sp_sym_intern(name)));
+  for (int i = 0; i < argc; i++) sp_PolyArray_push(ea, argv[i]);
+  sp_RbVal e = fx_to_enum(r, (int)ea->len, ea->data);
+  if (sized) fx_recv_size_attach((sp_Enumerator *)e.v.p);
+  return e;
+}
+
 /* The collectors: the methods that run the block on each element and
    answer a new Array. 1 map, 2 flat_map, 3 select, 4 reject, 5 filter_map;
    0 for another name. */
@@ -436,6 +448,15 @@ static int fx_blockless(sp_RbVal r, const char *name, sp_RbVal *out) {
    remembers the method, so that with_index, with_object and each collect
    as the method does (fx_seq_iter). */
 static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, sp_RbVal *out) {
+  if (argc > 0 && FX_IS("each_with_index") && (fx_is_array(r) || fx_is_hash(r))) {
+    *out = fx_deferred_enum(r, name, argc, argv, 1);
+    return 1;
+  }
+  /* Hash filters return a Hash, unlike the collectors of Enumerable. */
+  if (!argc && fx_is_hash(r) && (FX_IS("select") || FX_IS("filter") || FX_IS("reject"))) {
+    *out = fx_deferred_enum(r, name, 0, NULL, 1);
+    return 1;
+  }
   /* Enumerator#with_index(offset) with no block: the pairs [element, index] */
   if (FX_IS("with_index") && r.tag == SP_TAG_OBJ && r.cls_id == SP_BUILTIN_ENUMERATOR && r.v.p &&
       (argc == 0 || (argc == 1 && argv[0].tag == SP_TAG_INT))) {
@@ -602,7 +623,8 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
     SP_GC_ROOT_RBVAL(r);
     sp_int n = sp_poly_arg_int_chk(argv[0]);
     int cons = FX_IS("each_cons");
-    sp_Enumerator *res = sp_poly_regroup(r, n, cons);
+    sp_Enumerator *res = fx_is_hash(r) ? (cons ? sp_Enumerator_new_cons(r, n) : sp_Enumerator_new_slices(r, n))
+                                       : sp_poly_regroup(r, n, cons);
     SP_GC_ROOT(res);
     if (r.tag == SP_TAG_OBJ && r.cls_id == SP_BUILTIN_ENUMERATOR && r.v.p)
       fx_regroup_size_attach(res, (sp_Enumerator *)r.v.p, n, cons);
@@ -761,6 +783,8 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
     *out = r;
     return 1;
   }
+  if (argc > 0 && FX_IS("each_with_index") && (fx_is_array(r) || fx_is_hash(r)))
+    fx_arity_error(argc, 0, 0, 0);
   if (FX_IS("combination") && fx_is_array(r)) return fx_array_combination(r, argc, argv, blk, out);
   if (!fx_seq_open(r, &s)) return 0;
   FX_SEQ_ROOT(s);
@@ -1991,12 +2015,7 @@ static int fx_enum_core_of(sp_RbVal r, const char *name, int argc, sp_RbVal *arg
     int sized = !unsized && has_size;
     int regroup = argc == 0 && (FX_IS("partition") || FX_IS("group_by"));
     if (regroup || hash_each || !sized || argc > 0 || is_cycle) {
-      sp_PolyArray *ea = sp_PolyArray_new();
-      SP_GC_ROOT(ea);
-      sp_PolyArray_push(ea, sp_box_sym(sp_sym_intern(name)));
-      for (int i = 0; i < argc; i++) sp_PolyArray_push(ea, argv[i]);
-      *out = fx_to_enum(r, (int)ea->len, ea->data);
-      if (sized) fx_recv_size_attach((sp_Enumerator *)out->v.p);
+      *out = fx_deferred_enum(r, name, argc, argv, sized);
       return 1;
     }
   }
