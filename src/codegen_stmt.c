@@ -14745,6 +14745,7 @@ static void emit_unbox_ret_text_h(Compiler *c, TyKind t, int t_h, const char *ex
   case TY_INT: case TY_FLOAT:   /* a slot that holds its nil takes the oint */
     buf_printf(b, "%s(%s)", (g_cg.fn.res.var ? g_cg.fn.res.oint : g_cg.fn.ret_oint) ? oint_unbox(t) : t == TY_INT ? "sp_poly_to_i" : "sp_poly_to_f", v); break;
   case TY_BOOL:     buf_printf(b, "sp_poly_to_i(%s)", v); break;
+  case TY_BIGINT:   buf_printf(b, "sp_poly_as_bigint_or_nil(%s)", v); break;
   /* A Rational slot is a by-value struct, so it matched neither the scalar
      arms above nor the pointer test below and left with the box still on:
      the generated C returned an sp_RbVal through an sp_Rational signature
@@ -15129,7 +15130,7 @@ void emit_tail_value(Compiler *c, int node, Buf *b) {
       return;
     }
     if (bvtr.kind == RK_BOXED) {
-      buf_puts(b, "sp_poly_as_bigint(");
+      buf_puts(b, "sp_poly_as_bigint_or_nil(");
       emit_expr(c, node, b);
       buf_puts(b, ")");
       return;

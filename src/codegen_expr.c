@@ -6622,6 +6622,16 @@ static void emit_logical_kept_left(Compiler *c, int is_and, int t, TyKind lt, Ty
     else buf_printf(out, "_t%d", t);
     return;
   }
+  /* A kept Integer is either the truthy value of || or the nil
+     that short-circuited &&. A Bigint slot represents nil by NULL. */
+  if (res == TY_BIGINT && lt == TY_INT) {
+    if (is_and) buf_puts(out, "NULL");
+    else {
+      char kept[32]; snprintf(kept, sizeof kept, "_t%d%s", t, lo ? ".v" : "");
+      emit_arm_text_as_bigint(res, lt, kept, out);
+    }
+    return;
+  }
   /* the kept left in an Integer / Float result: its oint where
      the result is one, its value where it is plain */
   if (oint_kind(lt) && ro && !lo) buf_printf(out, "%s(_t%d)", oint_of(lt), t);
