@@ -16821,7 +16821,9 @@ static int fwd_split_receiver(Compiler *c, int id, int recv, const char *stem, c
   Scope *scope = comp_scope_of(c, id);
   int suffix = id;
   do { snprintf(temp, 64, "%s_%d", stem, suffix++); } while (scope_local(scope, temp));
-  scope_local_intern(scope, temp);
+  LocalVar *lv = scope_local_intern(scope, temp);
+  /* (a box stays one: the passes that split the call further need not wait a round for the local's type) */
+  if (lv && infer_type(c, recv) == TY_POLY) lv_set_type(lv, TY_POLY);
   int saved = ast_lvar_write(nt, temp, recv);
   *call = nt_new_node(nt, "CallNode");
   fwd_move_call(c, id, *call, "IfNode");
@@ -16862,7 +16864,7 @@ static int step_split_boxed_keywords(Compiler *c, int id) {
   return 1;
 }
 
-int desugar_step_kwargs(Compiler *c) {
+static int step_kwargs(Compiler *c, int *again) {
   NodeTable *nt = (NodeTable *)c->nt;
   int changed = 0;
   int n0 = nt->count;
@@ -16893,13 +16895,19 @@ int desugar_step_kwargs(Compiler *c) {
     }
     if (other || (to_v < 0 && by_v < 0)) continue;
     if (step_kw_own_method(c, id)) {
-      changed |= step_split_boxed_keywords(c, id);
+      if (step_split_boxed_keywords(c, id)) changed = *again = 1;
       continue;
     }
     step_kw_positional(c, nt, id, args, to_v, by_v, by_first);
     changed = 1;
   }
   free(calls);
+  return changed;
+}
+/* (the number's arm of a boxed receiver is taken in the same round: one a later round took started every pass again) */
+int desugar_step_kwargs(Compiler *c) {
+  int again = 0, changed = step_kwargs(c, &again);
+  if (again) step_kwargs(c, &again);
   return changed;
 }
 
@@ -32587,7 +32595,7 @@ int desugar_eval_without_block(Compiler *c) {
   return changed;
 }
 
-int desugar_value_callable_forwards(Compiler *c) {
+static int value_callable_forwards(Compiler *c, int *again) {
   NodeTable *nt = (NodeTable *)c->nt;
   int changed = 0;
   int n0 = nt->count;  /* snapshot: synthetic nodes are appended past here */
@@ -32697,7 +32705,7 @@ int desugar_value_callable_forwards(Compiler *c) {
       changed = 1; continue;
     }
     if (rt == TY_POLY && !(fi.anon && fwd_number_walk(name)) && an_split_own_kernel_call(c, id, recv, name)) {
-      changed = 1; continue;
+      changed = *again = 1; continue;
     }
 
     TyKind cm_pty[4];
@@ -32863,6 +32871,12 @@ int desugar_value_callable_forwards(Compiler *c) {
   fwm_end(ad);
   ad->fwa.nt = NULL;
   free(calls);
+  return changed;
+}
+/* (the arms of a boxed receiver's split are taken in the same round, as desugar_step_kwargs takes its own) */
+int desugar_value_callable_forwards(Compiler *c) {
+  int again = 0, changed = value_callable_forwards(c, &again);
+  if (again) value_callable_forwards(c, &again);
   return changed;
 }
 
