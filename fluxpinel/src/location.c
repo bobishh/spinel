@@ -202,7 +202,9 @@ static int fx_location_core(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
   if (!strcmp(name, "absolute_path")) {
     if (l->real) { *out = fx_location_str(l->real); return 1; }
     if (!l->file) { *out = sp_box_nil(); return 1; }
-    const char *s = sp_file_expand_path(l->path, NULL);
+    const char *path = sp_str_dup_external(l->path);   /* the runtime reads a String's header */
+    SP_GC_ROOT_STR(path);
+    const char *s = sp_file_expand_path(path, NULL);
     SP_GC_ROOT_STR(s);
     *out = fx_location_str(s);
     return 1;

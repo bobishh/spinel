@@ -446,6 +446,10 @@ static const char *sp_file_expand_path_tilde(const char *path, const char *base,
     }
     parts[3] = "/"; parts[4] = path;
   }
+#if !defined(_WIN32)
+  /* The separator we insert after a base of "/" is not part of its root. */
+  size_t leading = strspn(parts[0], "/");
+#endif
   char *raw = sp_file_path_cat(parts, 5);
   free(cwd);
   free(uhome);
@@ -492,8 +496,9 @@ static const char *sp_file_expand_path_tilde(const char *path, const char *base,
   out[olen++] = '/';
   const char *p = raw + rootn;
 #else
-  out[olen++] = '/';
-  const char *p = raw;
+  olen = leading ? leading : 1;
+  memset(out, '/', olen);
+  const char *p = raw + leading;
 #endif
   size_t root_end = olen;
   while (*p) {
@@ -505,8 +510,15 @@ static const char *sp_file_expand_path_tilde(const char *path, const char *base,
       /* current dir -- skip */
     }
     else if (slen == 2 && p[0] == '.' && p[1] == '.') {
-      while (olen > root_end && out[olen - 1] != '/') olen--;
-      if (olen > root_end) olen--;
+      if (olen > root_end) {
+        while (olen > root_end && out[olen - 1] != '/') olen--;
+        if (olen > root_end) olen--;
+#if !defined(_WIN32)
+        /* Removing the first component also removes the extra leading
+           separators. A bare root followed by ".." keeps them. */
+        if (olen == root_end) olen = root_end = 1;
+#endif
+      }
     }
     else {
       if (olen > root_end) out[olen++] = '/';
@@ -526,8 +538,16 @@ static const char *sp_file_expand_path_tilde(const char *path, const char *base,
 #endif
   return out;
 }
-const char *sp_file_expand_path(const char *path, const char *base) { int bytes = sp_path_is_bytes(path) || sp_path_is_bytes(base); return sp_path_label(sp_file_expand_path_tilde(path, base, 1), bytes); }
-const char *sp_file_absolute_path(const char *path, const char *base) { int bytes = sp_path_is_bytes(path) || sp_path_is_bytes(base); return sp_path_label(sp_file_expand_path_tilde(path, base, 0), bytes); }
+/* Only the Ruby entry points take Strings. Internal path resolution also
+   calls sp_file_expand_path_tilde with plain C buffers. */
+static const char *sp_file_expand_checked(const char *path, const char *base, int tilde) {
+  sp_file_path_check(path);
+  if (base) sp_file_path_check(base);
+  int bytes = sp_path_is_bytes(path) || sp_path_is_bytes(base);
+  return sp_path_label(sp_file_expand_path_tilde(path, base, tilde), bytes);
+}
+const char *sp_file_expand_path(const char *path, const char *base) { return sp_file_expand_checked(path, base, 1); }
+const char *sp_file_absolute_path(const char *path, const char *base) { return sp_file_expand_checked(path, base, 0); }
 
 /* File.readlink(path): the symlink target as a fresh spinel string (#3005) */
 const char *sp_file_readlink(const char *path) {SP_GC_ROOT_STR(path); sp_file_path_nil(path);
@@ -4829,9 +4849,9 @@ const char *sp_file_realdirpath(const char *path) { sp_file_path_nil(path);
 #if defined(_WIN32)
 /* "C:/" or "//server/share": "/x" is not, as in CRuby, since it names a
    different file on each drive */
-sp_bool sp_file_absolute_path_p(const char *path) { sp_file_path_nil(path); return sp_file_path_root_len(path) > 1; }
+sp_bool sp_file_absolute_path_p(const char *path) { sp_file_path_check(path); return sp_file_path_root_len(path) > 1; }
 #else
-sp_bool sp_file_absolute_path_p(const char *path) { sp_file_path_nil(path); return path && path[0] == '/'; }  /* (#2988) */
+sp_bool sp_file_absolute_path_p(const char *path) { sp_file_path_check(path); return path && path[0] == '/'; }  /* (#2988) */
 #endif
 sp_int sp_file_chown(const char *path, sp_int uid, sp_int gid) {SP_GC_ROOT_STR(path); sp_file_path_nil(path);  /* -1 leaves that id unchanged; returns the path count (#2987) */
   if (chown(path ? path : "", (uid_t)uid, (gid_t)gid) != 0)
@@ -5666,7 +5686,9 @@ static int sp_fnm_each(const char *pattern, void *ctx) {
   sp_fnm_ctx *f = (sp_fnm_ctx *)ctx;
   return sp_fnm_match(pattern, f->path, f->flags) || sp_glob_bad;
 }
-sp_bool sp_file_fnmatch(const char *pat, const char *path, sp_int flags) { sp_file_path_nil(path);
+sp_bool sp_file_fnmatch(const char *pat, const char *path, sp_int flags) {
+  if (pat && memchr(pat, 0, sp_str_byte_len(pat))) sp_raise_cls("ArgumentError", "string contains null byte");
+  sp_file_path_check(path);
   int fl = (int)flags;
   if (!pat) pat = "";
   if (!path) path = "";

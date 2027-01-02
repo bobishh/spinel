@@ -786,8 +786,10 @@ static SP_NORETURN void fx_raise_syntax(const char *err, const char *path) {
 /* The same for a load, whose path CRuby has whole, with no "." and "..", unless it is a bare name */
 static SP_NORETURN void fx_raise_load_syntax(const char *err, const char *path) {
   SP_GC_ROOT_STR(err);
-  if (fx_path_abs(path) || path[0] == '~' || fx_path_explicit_rel(path)) path = sp_file_expand_path(path, NULL);
-  fx_raise_syntax(err, path);
+  const char *str = sp_str_dup_external(path);   /* the runtime reads a String's header */
+  SP_GC_ROOT_STR(str);
+  if (fx_path_abs(str) || str[0] == '~' || fx_path_explicit_rel(str)) str = sp_file_expand_path(str, NULL);
+  fx_raise_syntax(err, str);
 }
 
 /* Runs the code src in a new scope under the frame under, as a block
