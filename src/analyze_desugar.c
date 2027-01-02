@@ -30003,9 +30003,9 @@ static int raise_kw_cause_stable(Compiler *c, int kw) {
    with X (unless a constant), m, bt and c held first, in order, where
    reading one of them runs code. A constant X must name an exception
    class; a class value takes the new raise only where it is one at run
-   time (`x.is_a?(Class) && x <= Exception`), and else keeps the raise as
-   written, whose TypeError a nil or a String class gets. A program that
-   defines set_backtrace keeps the old path. */
+   time (`x.is_a?(Class) && x <= Exception`), an exception object where it is
+   one (`x.is_a?(Exception)`), and else keeps the raise as written, whose
+   TypeError a nil or a String class gets. */
 /* a write of `value` to temp nm of id's scope, or (value < 0) a read of it */
 static int rbt_var(Compiler *c, NodeTable *nt, int id, const char *nm, int value) {
   int n = fwd_new_node_like(nt, id, value >= 0 ? "LocalVariableWriteNode" : "LocalVariableReadNode");
@@ -30023,14 +30023,17 @@ static int rbt_raise(NodeTable *nt, int id, const int *args, int n) {
   nt_node_set_int(nt, r, "raise_own_kept", 1);
   return r;
 }
+static int rbt_core_const(NodeTable *nt, int id, const char *name) {
+  int k = fwd_new_node_like(nt, id, "ConstantReadNode");
+  nt_node_set_str(nt, k, "name", name);
+  return k;
+}
+static int fwd_or(NodeTable *nt, int cond, int test);
 static int raise_backtrace_arg(Compiler *c, int id, const int *av, int kw) {
   NodeTable *nt = (NodeTable *)c->nt;
-  /* (a program's own set_backtrace keeps the old path: Spinel has no super
-     into Exception's, nor a boxed dispatch beside it) */
-  if (an_scopes_named_first(c, "set_backtrace") >= 0) return 0;
   if (kw && !raise_kw_cause_only(nt, av[3])) return 0;
   NodeKind k0 = nt_kind(nt, av[0]);
-  int konst = nt_is_const_ref_kind(k0);
+  int konst = nt_is_const_ref_kind(k0), klass = 1, inst = 0;   /* (may X be a class, an exception object) */
   if (konst) {
     /* an exception class: any other class keeps the raise, and its TypeError */
     int ci = class_recv_static_ci(c, av[0]);
@@ -30040,7 +30043,9 @@ static int raise_backtrace_arg(Compiler *c, int id, const int *av, int kw) {
   else {
     if (g_infer_optimistic) return 0;
     TyKind kt = infer_type(c, av[0]);
-    if (kt != TY_CLASS && kt != TY_POLY) return 0;
+    klass = kt == TY_CLASS || kt == TY_POLY;
+    inst = kt == TY_POLY || kt == TY_EXCEPTION || (ty_is_object(kt) && class_is_exc_subclass(c, ty_object_class(kt)));
+    if (!klass && !inst) return 0;
   }
   int args = nt_ref(nt, id, "arguments");
   int xk = av[0], m = av[1], bt = av[2], kwh = kw ? av[3] : -1;
@@ -30084,16 +30089,21 @@ static int raise_backtrace_arg(Compiler *c, int id, const int *av, int kw) {
     int fin;
     if (konst) fin = rbt_raise(nt, id, moved, kw ? 2 : 1);
     else {
-      /* a class value raises this way only when it is an exception class;
-         any other value (nil, String) keeps the raise as written, which
+      /* a class value raises this way only when it is an exception class, an
+         object when it is an exception; any other value (nil, String) keeps the raise as written, which
          raises its TypeError */
-      int isc = fwd_new_call(nt, rbt_var(c, nt, id, tx, -1), "is_a?", fwd_new_node_like(nt, id, "ConstantReadNode"));
-      { int an = 0; const int *aa = nt_call_args(nt, isc, &an); nt_node_set_str(nt, aa[0], "name", "Class"); }
-      int exc = fwd_new_node_like(nt, id, "ConstantReadNode");
-      nt_node_set_str(nt, exc, "name", "Exception");
-      int le = fwd_new_call(nt, rbt_var(c, nt, id, tx, -1), "<=", exc);
-      int an = nt_new_node(nt, "AndNode");
-      nt_node_set_ref(nt, an, "left", isc); nt_node_set_ref(nt, an, "right", le);
+      int test = -1;
+      if (inst) {
+        test = fwd_new_call(nt, rbt_var(c, nt, id, tx, -1), "is_a?", rbt_core_const(nt, id, "Exception"));
+        nt_mark_builtin_call(nt, test);
+      }
+      if (klass) {
+        int isc = fwd_new_call(nt, rbt_var(c, nt, id, tx, -1), "is_a?", rbt_core_const(nt, id, "Class"));
+        int le = fwd_new_call(nt, rbt_var(c, nt, id, tx, -1), "<=", rbt_core_const(nt, id, "Exception"));
+        int an = nt_new_node(nt, "AndNode");
+        nt_node_set_ref(nt, an, "left", isc); nt_node_set_ref(nt, an, "right", le);
+        test = fwd_or(nt, test, an);
+      }
       int yes = rbt_raise(nt, id, moved, kw ? 2 : 1);
       int old[4] = { rbt_var(c, nt, id, tx, -1), nt_clone_subtree(nt, m), nt_clone_subtree(nt, bt),
                      kw ? nt_clone_subtree(nt, kwh) : -1 };
@@ -30103,7 +30113,7 @@ static int raise_backtrace_arg(Compiler *c, int id, const int *av, int kw) {
       nt_node_set_arr(nt, ys, "body", &yes, 1);
       nt_node_set_arr(nt, nst, "body", &no, 1);
       nt_node_set_ref(nt, el, "statements", nst);
-      nt_node_set_ref(nt, fin, "predicate", an);
+      nt_node_set_ref(nt, fin, "predicate", test);
       nt_node_set_ref(nt, fin, "statements", ys);
       nt_node_set_ref(nt, fin, "subsequent", el);
     }
