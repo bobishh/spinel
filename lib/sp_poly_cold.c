@@ -13195,10 +13195,7 @@ sp_RbVal sp_poly_remainder(sp_RbVal a, sp_RbVal b) {
   if (a.tag == SP_TAG_FLT || b.tag == SP_TAG_FLT ||
       sp_poly_is_rational(a) || sp_poly_is_rational(b)) {
     sp_float fa = sp_poly_to_f_with_rational(a), fb = sp_poly_to_f_with_rational(b);
-    if (fb == 0) sp_raise_cls("ZeroDivisionError", "divided by 0");
-    /* fmod is exact: a - b * trunc(a / b) rounded the quotient, so a
-       Bignum's (2**70).remainder(2.5) answered 0.0 (CRuby: 1.5) */
-    return sp_box_float(fmod(fa, fb));
+    return sp_box_float(sp_fremainder(fa, fb));
   }
   if ((a.tag == SP_TAG_BIGINT || b.tag == SP_TAG_BIGINT)) return sp_box_bigint(sp_bigint_remainder(sp_poly_as_bigint(a), sp_poly_as_bigint(b)));
   { sp_int ia = sp_poly_to_i(a), ib = sp_poly_to_i(b);

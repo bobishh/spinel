@@ -422,11 +422,9 @@ int emit_op_int_remainder(Compiler *c, const BopCtx *x, Buf *b) {
   const char *r = x->rtext;
   TyKind a0 = repr_as_ty(c, argv[0]);
   if (a0 == TY_FLOAT) {
-    int tb = ++g_tmp;
-    buf_printf(b, "({ sp_float _t%d = ", tb); emit_expr(c, argv[0], b);
-    buf_printf(b, "; _t%d == 0 ? (sp_raise_cls(\"ZeroDivisionError\", \"divided by 0\"), 0.0)"
-                  " : (sp_float)(%s) - _t%d * trunc((sp_float)(%s) / _t%d); })",
-               tb, r, tb, r, tb);
+    buf_printf(b, "sp_fremainder((sp_float)(%s), ", r);
+    emit_expr(c, argv[0], b);
+    buf_puts(b, ")");
   } else if (a0 == TY_RATIONAL) {
     buf_printf(b, "sp_int_rat_rem(%s, ", r); emit_expr(c, argv[0], b); buf_puts(b, ")");
   } else if (repr_of(c, argv[0]).kind == RK_BOXED || repr_of(c, argv[0]).big) {

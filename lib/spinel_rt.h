@@ -360,11 +360,15 @@ static inline void sp_flo_divmod(sp_float x, sp_float y, sp_float *divp, sp_floa
   if ((double)y * mod < 0) { mod += y; div -= 1.0; }   /* (a float's product would underflow) */
   *divp = div; *modp = mod;
 }
-/* Float#remainder: plain C fmod, but a zero divisor raises the way every other
-   Float division-derived operation does (#3649). */
+/* Numeric#remainder adjusts the result of %, including the rounding of
+   the move to the divisor's sign. An infinite divisor of the other sign
+   returns the dividend itself. */
 static inline sp_float sp_fremainder(sp_float a, sp_float b) {
-  if (b == 0) sp_raise_cls("ZeroDivisionError", "divided by 0");
-  return fmod(a, b);
+  sp_float div, mod;
+  sp_flo_divmod(a, b, &div, &mod);
+  if (mod != 0.0 && ((a < 0.0 && b > 0.0) || (a > 0.0 && b < 0.0)))
+    return isinf(b) ? a : mod - b;
+  return mod;
 }
 /* Integer#remainder: truncated remainder (sign follows the dividend, i.e. plain
    C `%`), unlike the floored sp_imod. Zero divisor raises like sp_imod/sp_idiv. */
