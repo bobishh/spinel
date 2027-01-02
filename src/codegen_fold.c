@@ -7879,7 +7879,12 @@ int emit_enum_with_index_expr(Compiler *c, int id, Buf *b) {
                     " _t%d ? sp_enum_with_index_gen_pull(_t%d, &_t%d, &_t%d, _t%d, &_t%d, &_t%d) : _t%d < sp_PolyArray_length(_t%d); _t%d++) {\n",
              ti, tw, tw, ta, ts, tr, tf, tc, tfeed, tx, tg, ti, ta, ti);
   Scope *bs = comp_scope_of(c, block);
-  if (p0) {
+  /* with_index yields two arguments, even when the element is an Array. */
+  char pair[192];
+  snprintf(pair, sizeof pair, "sp_poly_as_poly_array(sp_poly_entry_pair((_t%d ? _t%d : sp_PolyArray_get(_t%d, _t%d)), sp_box_int(_t%d + _t%d)))",
+           ts, tx, ta, ti, ti, toff);
+  int gathered = emit_boxed_step_binds(c, block, pair, g_pre, g_indent + 1, 0);
+  if (!gathered && p0) {
     LocalVar *b0 = p0_orig ? scope_local(bs, p0_orig) : NULL;
     Repr p0r = (b0 && b0->type != TY_UNKNOWN) ? repr_of_slot(c, b0) : (Repr){ .as_ty = TY_POLY };
     TyKind p0t = p0r.as_ty;
@@ -7891,7 +7896,7 @@ int emit_enum_with_index_expr(Compiler *c, int id, Buf *b) {
     else emit_unbox_repr(c, p0r, vb0, g_pre);
     buf_puts(g_pre, ";\n");
   }
-  if (p1) {
+  if (!gathered && p1) {
     LocalVar *b1 = p1_orig ? scope_local(bs, p1_orig) : NULL;
     TyKind p1t = (b1 && b1->type != TY_UNKNOWN) ? b1->type : TY_POLY;
     emit_indent(g_pre, g_indent + 1);
