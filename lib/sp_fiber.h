@@ -116,8 +116,13 @@ void      sp_fiber_mark_chain(sp_Fiber *f);   /* f and every resumer waiting on 
 
 /* Public Fiber API (called from the generated TU). */
 sp_Fiber *sp_Fiber_new(void (*body)(sp_Fiber *));
-/* The running Fiber's uid, 0 where none is running */
-static inline unsigned long long sp_fiber_current_uid(void) { return sp_fiber_current ? sp_fiber_current->uid : 0; }
+/* The uid of the Fiber the running code is of, 0 where none is running: a walk of an Enumerator (each, to_a, map) is its
+   caller's, as CRuby runs the block on the caller's Fiber; #next's is a Fiber of its own. */
+static inline unsigned long long sp_fiber_current_uid(void) {
+  const sp_Fiber *f = sp_fiber_current;
+  while (f && f->walk && f->resumer) f = f->resumer;
+  return f ? f->uid : 0;
+}
 sp_RbVal sp_Fiber_resume(sp_Fiber *f, sp_RbVal val);
 sp_RbVal sp_Fiber_yield(sp_RbVal val);
 void sp_thread_slots_publish(sp_Fiber *f);   /* lib/sp_sched.c */

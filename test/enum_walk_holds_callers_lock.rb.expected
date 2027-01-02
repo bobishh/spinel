@@ -1,0 +1,34 @@
+[1, 2]
+[2, 4]
+[1, true]
+[2, true]
+[[1, 0], [2, 1]]
+[2, 3]
+1
+false
+[true]
+[false]
+false
+"ThreadError: deadlock; lock already owned by another fiber belonging to the same thread"
+"ThreadError: deadlock; recursive locking"
+false
+[[true, true]]
+[[false, false]]
+[[true, true]]
+[false, true]
+[false, false]
+[1, true]
+[2, true]
+false
+1
+false
+"ThreadError: out true"
+false
+true
+false
+2
+false
+1
+false
+false
+[true]
