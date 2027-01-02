@@ -3879,6 +3879,7 @@ LocalVar  *ext_fwd_param_of(Compiler *c, int class_id, int si, int p);
 LocalVar  *ext_fwd_param_slot(Compiler *c, int class_id, int si, int p);
 int        ext_param_ty_checked(TyKind t);
 int        ext_ivar_read_unset(Compiler *c, int ci, int i);
+int ext_sets_own_ivar(const Scope *s);   /* a host may set the ivars read in it */
 int ivar_never_set_in(Compiler *c, const char *name, int cls);   /* every read of the ivar in cls's methods is nil */
 void       ext_unset_ivar_note(Compiler *c, int cls, const char *nm);
 int        comp_method_vis_declared(Compiler *c, int class_id, const char *name, int *at);

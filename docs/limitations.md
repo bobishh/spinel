@@ -1557,6 +1557,18 @@ interpreter runs, or `instance_variable_set`. CRuby takes every value. Here:
 Compiled code is the same and as fast whether a script may write the variable
 or not: no variable is given a wider type for it.
 
+#### A script does not give a compiled constant another value
+
+Compiled code has the value of a constant built in. CRuby warns at `LIMIT = 11`
+for a constant that is set, and takes the new value. A script that Fluxpinel
+runs beside the compiled code gets NotImplementedError there, and the constant
+keeps its value: `class Conf; MAX = 15; end`, `Conf.const_set(:MAX, 15)`,
+`Object::LIMIT = 11` and `Conf::MAX += 1` alike, also after `remove_const`, and
+for the name of a compiled class or module. A constant that no compiled code
+reads is set as in CRuby; where the program reads a constant by a name it
+computes (`const_get(name)`, `send(name)`), each one counts as read. Constants
+that the script makes itself are set again as before.
+
 #### An undefined method raises NoMethodError where it runs
 
 A call of a name that neither the receiver's class nor CRuby's own surface for

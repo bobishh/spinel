@@ -745,6 +745,8 @@ static int fx_library_code(const pm_node_t *n);
 enum { FX_OVER_ALL, FX_OVER_BEHIND, FX_OVER_OWN };
 static void fx_redefines_compiled(const FxClass *k, int singleton, sp_sym name, const pm_node_t *at, int over);
 static void fx_mixes_compiled(const FxClass *k, const FxClass *m, const pm_node_t *at, int over);
+/* ... to give c the constant of the name, in a script: NotImplementedError where compiled code reads it (host.c) */
+static void fx_const_compiled(const FxClass *c, sp_sym name, sp_RbVal v);
 static const pm_node_t *fx_const_here(void);   /* object.c */
 static int fx_irb_library(const char *path);   /* main.c */
 static void fx_source_index(FxSource *s);

@@ -4100,6 +4100,7 @@ void emit_method_entry_args(Compiler *c, Scope *s, Buf *args);
 void emit_method_self_ctype(Compiler *c, const Scope *s, Buf *b);   /* instance method s's self type, as its signature spells it before `self` */
 /* Prune unread pure constant initializations before feature scans and emission (#10592, codegen_util.c). */
 void cg_prune_unread_pure_consts(Compiler *c);
+void cg_consts_unread(Compiler *c, unsigned char *unread);   /* unread[i] = 1 for each constant slot i that no code of the program reads, 0 where one may (codegen_util.c) */
 int cg_const_pruned(const Compiler *c, int ci);
 int cg_const_node_pruned(int id);
 int cg_node_only_pruned_const_val(const Compiler *c, int id);

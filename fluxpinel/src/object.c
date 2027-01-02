@@ -6836,6 +6836,7 @@ static int fx_class_core(FxFrame *f, sp_RbVal r, const char *name, int argc, sp_
     if (!fx_const_name_ok(cn)) fx_const_wrong_name(kc, cn);
     sp_sym sym = sp_sym_intern(cn);
     sp_RbVal val = argv[1];
+    fx_const_compiled(kc, sym, val);
     fx_const_set(kc, sym, val);
     fx_const_added(kc, sym, val);
     *out = val;

@@ -361,6 +361,20 @@ static void fx_redefines_compiled(const FxClass *k, int singleton, sp_sym name, 
   }
 }
 
+/* A script is about to give c the constant of the name: NotImplementedError
+   where compiled code reads the constant of the kernel, whose value it has
+   in place. A file of the kernel that the walker runs defines its own
+   constants again. */
+static void fx_const_compiled(const FxClass *c, sp_sym name, sp_RbVal v) {
+  if (c->frozen) return;   /* (FrozenError, fx_const_set) */
+  SP_GC_ROOT_RBVAL(v);   /* (the new value, which nothing else holds yet) */
+  const char *path = fx_const_full(c, name);
+  SP_GC_ROOT_STR(path);
+  if (!sp_ext_const_read(path) || fx_host_own_code(fx_const_here())) return;
+  sp_raise_cls("NotImplementedError",
+               sp_sprintf("cannot set the constant %s: compiled code has its value built in", path));
+}
+
 /* The same for a module m that is put in k: each method of m, and of the
    modules in m, counts as a definition. A script puts it there, itself or
    by a method of the kernel (fx_host_given), or the kernel does alone (an
@@ -962,6 +976,8 @@ static void fx_host_init(void) {}
 static void fx_redefines_compiled(const FxClass *k, int singleton, sp_sym name, const pm_node_t *at, int over) {
   (void)k, (void)singleton, (void)name, (void)at, (void)over;
 }
+
+static void fx_const_compiled(const FxClass *c, sp_sym name, sp_RbVal v) { (void)c, (void)name, (void)v; }
 
 static void fx_mixes_compiled(const FxClass *k, const FxClass *m, const pm_node_t *at, int over) {
   (void)k, (void)m, (void)at, (void)over;
