@@ -29864,19 +29864,35 @@ static int raise_own_exception_ok(Compiler *c, int id, int ci) {
      elsif k.equal?(C2) then raise C2.exception(m)
      else raise k, m end
    and every other value keeps the raise as written (Exception.exception is
-   `new`, and a value that is not a class keeps its TypeError). The test
+   `new`, and a value that is not a class keeps its TypeError). An object of
+   a class with an `exception` of its own has an arm too, ahead of them:
+     if k.is_a?(D1) then raise k.exception(m)
+   and a k that is no class (`classes` 0) has those alone, of the classes
+   at or under its own where that is known (base_ci). The test
    asks identity, so no `==` of the program runs. A k that is not a variable
    read is held in a new local first, so it runs once. */
-static int raise_value_own_exception(Compiler *c, int id, int npos) {
+static int raise_value_own_exception(Compiler *c, int id, int npos, int classes, int base_ci) {
   NodeTable *nt = (NodeTable *)c->nt;
-  int ncand = 0;
-  const PolyCand *cands = comp_cmethod_candidates(c, "exception", &ncand);
-  if (ncand <= 0) return 0;
-  int *own = sp_xmalloc(sizeof(int) * (size_t)ncand);
+  int ncand = 0, nobj = 0, nown = 0, ninst;
+  const PolyCand *objs = comp_poly_candidates(c, "exception", &nobj);
+  int *inst = sp_xmalloc(sizeof(int) * (size_t)(nobj + 1));
+  for (int q = 0; q < nobj; q++) {
+    int k = objs[q].cls, under = 0;
+    if (objs[q].mi < 0 || objs[q].native || comp_class_is_module(c, &c->classes[k]) || !class_ruby_name(c, k) ||
+        (base_ci >= 0 && k != base_ci && !is_descendant(c, k, base_ci))) continue;
+    for (int j = 0; j < nobj && !under; j++)
+      under = objs[j].cls != k && objs[j].mi >= 0 && class_ruby_name(c, objs[j].cls) && is_descendant(c, k, objs[j].cls) &&
+              (base_ci < 0 || objs[j].cls == base_ci || is_descendant(c, objs[j].cls, base_ci));
+    if (!under) inst[nown++] = k;
+  }
+  ninst = nown;
+  const PolyCand *cands = classes ? comp_cmethod_candidates(c, "exception", &ncand) : NULL;
+  int *own = sp_xmalloc(sizeof(int) * (size_t)(ninst + ncand + 1));
+  for (int q = 0; q < ninst; q++) own[q] = inst[q];
+  free(inst);
   /* a class whose method cannot take the call here (a module, a class
      with no name, one raise_own_exception_ok turns down) has no test of
      its own: it keeps the raise as written */
-  int nown = 0;
   for (int q = 0; q < ncand; q++) {
     int k = cands[q].cls;
     if (!comp_class_is_module(c, &c->classes[k]) && class_ruby_name(c, k) && raise_own_exception_ok(c, id, k))
@@ -29900,7 +29916,13 @@ static int raise_value_own_exception(Compiler *c, int id, int npos) {
     int arm = nt_clone_subtree(nt, kept);
     int aa = nt_ref(nt, arm, "arguments"), an = 0;
     const int *aav = nt_arr(nt, aa, "arguments", &an);
-    int ex = fwd_new_call(nt, k, "exception", npos == 2 ? aav[1] : -1);
+    int on = k;
+    if (q < ninst && hold) {
+      on = fwd_new_node_like(nt, kept, "LocalVariableReadNode");
+      nt_node_set_str(nt, on, "name", tname); nt_node_set_int(nt, on, "depth", 0);
+    }
+    else if (q < ninst) on = nt_clone_subtree(nt, recv);
+    int ex = fwd_new_call(nt, on, "exception", npos == 2 ? aav[1] : -1);
     nt_copy_loc(nt, ex, kept);
     nt_set_ignore_visibility(nt, ex, 1);   /* raise calls a private one too */
     nt_pass_flag_set(nt, ex, NT_PF_RAISE_EXC_CALL);   /* (an answer that is no exception: "exception object expected") */
@@ -29928,7 +29950,7 @@ static int raise_value_own_exception(Compiler *c, int id, int npos) {
        the test asks no presence of it) */
     int kc = nt_clone_subtree(nt, k);
     nt_pass_flag_set(nt, kc, NT_PF_CLASS_TEST);
-    int eq = fwd_new_call(nt, test, "equal?", kc);
+    int eq = fwd_new_call(nt, test, q < ninst ? "is_a?" : "equal?", kc);
     nt_mark_builtin_call(nt, eq);
     nt_node_set_ref(nt, iff, "predicate", eq);
     nt_node_set_ref(nt, iff, "statements", st);
@@ -30334,15 +30356,19 @@ int desugar_raise_own_exception(Compiler *c) {
     /* (a class value's `cause:` must be a value reading it runs nothing:
        the arms read it after k.exception runs) */
     if (!constant && (g_infer_optimistic || (kw && npos < 3 && !raise_kw_cause_stable(c, av[ac - 1])))) continue;
-    int obj_exc = 0;
+    int obj_exc = 0, classes = 1, base_ci = -1;
     if (!constant) {
       TyKind kt = infer_type(c, av[0]);
-      /* an object of a class of the program's that is no exception and has an
-         `exception` method of its own: CRuby raises what `obj.exception(m)`
-         answers (the TypeError is for an object without one) */
-      if (ty_is_object(kt) && !class_is_exc_subclass(c, ty_object_class(kt)) &&
+      /* an object of a class of the program's that has an `exception` method
+         of its own: CRuby raises what `obj.exception(m)` answers (the
+         TypeError is for an object without one, an exception's own method
+         is the builtin's); once, the answer being raised as it is */
+      if (nt_pass_flag(nt, av[0], NT_PF_RAISE_EXC_CALL)) continue;
+      if (ty_is_object(kt) &&
           call_target(c, id, ty_object_class(kt), "exception", 0, NULL) >= 0) obj_exc = 1;
-      else if (kt != TY_CLASS && kt != TY_POLY) continue;
+      else if (kt != TY_CLASS && kt != TY_POLY && kt != TY_EXCEPTION && !(ty_is_object(kt) && class_is_exc_subclass(c, ty_object_class(kt)))) continue;
+      classes = kt == TY_CLASS || kt == TY_POLY;
+      if (ty_is_object(kt)) base_ci = ty_object_class(kt);
     }
     if (own) continue;
     if (obj_exc) {
@@ -30362,7 +30388,7 @@ int desugar_raise_own_exception(Compiler *c) {
       NodeKind rk = sent ? nt_kind(nt, nt_ref(nt, id, "receiver")) : NK_SelfNode;
       if (rk != NK_SelfNode && rk != NK_IntegerNode && rk != NK_NilNode && rk != NK_SymbolNode &&
           !nt_is_lvar_or_ivar_read_kind(rk)) continue;
-      if (raise_value_own_exception(c, id, npos)) changed = 1;
+      if (raise_value_own_exception(c, id, npos, classes, base_ci)) changed = 1;
       continue;
     }
     int ci = class_recv_static_ci(c, av[0]);

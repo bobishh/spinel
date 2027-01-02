@@ -1,0 +1,48 @@
+[0][Num, "m", 3, true]
+[1][Num, "q", 3, false]
+[Num2, "f:", 9, false]
+[Num2, "f:q", 9, false]
+[0]"lit"
+4
+"f:w"
+9
+[1]"w"
+nil
+"TypeError: exception object expected"
+"ArgumentError: other "
+"ArgumentError: other x"
+[1, E, "own q", false]
+[2, Other, "q", false]
+[3, ArgumentError, "q", false]
+[E, "own m"]
+[E, "i"]
+[Other, "m"]
+[Other, "j"]
+[ArgumentError, "made m"]
+[ArgumentError, "made none"]
+[TypeError, "exception class/object expected"]
+[TypeError, "exception class/object expected"]
+[E, "m"]
+[E, "E"]
+[Other, "m"]
+[Other, "Other"]
+[TypeError, "exception class/object expected"]
+[RuntimeError, "s"]
+[TypeError, "exception class/object expected"]
+[TypeError, "exception class/object expected"]
+["x:1"]
+"z"
+[P, "q"]
+[P, "e"]
+["f:1"]
+"F z"
+[Q, "F q"]
+[Q, "F none"]
+["f:1"]
+"F z"
+[R, "F q"]
+[R, "F none"]
+["x:1"]
+"H z"
+[S, "H q"]
+[S, "H none"]
