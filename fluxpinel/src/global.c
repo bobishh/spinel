@@ -1369,11 +1369,18 @@ static int fx_io_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, sp
     *out = sp_box_str_new(s);
     return 1;
   }
-  if (!kw && FX_IS("pos=")) {
+  /* A direct call to pos= returns the converted offset, lineno= its
+     argument. Assignment syntax keeps the right operand in either case. */
+  if (!kw && (FX_IS("pos=") || FX_IS("lineno="))) {
     if (argc != 1) fx_arity_error(argc, 1, 0, 0);
     const sp_int at = sp_poly_arg_int_chk(argv[0]);
-    FX_UNLOCKED(sp_File_seek(io, at, 0));
-    *out = argv[0];
+    if (FX_IS("pos=")) {
+      FX_UNLOCKED(sp_File_seek(io, at, 0));
+      *out = sp_box_int(at);
+    } else {
+      sp_File_set_lineno(io, at);
+      *out = argv[0];
+    }
     return 1;
   }
   if (!kw && argc == 2 && FX_IS("pwrite")) {
