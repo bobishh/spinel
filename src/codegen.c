@@ -29356,6 +29356,14 @@ static void ext_emit_contract_decls(Buf *hb) {
                "   an object's ivar that the program has nil in only until it first sets it. A value of a kind the ivar does not\n"
                "   hold raises TypeError; an Integer is converted for a Float one. The\n"
                "   host tests first whether the object is frozen.\n"
+               "   sp_ext_var_get and sp_ext_var_set read and store a variable that is\n"
+               "   no object's: an ivar of the class or module of the id itself\n"
+               "   (\"@x\") or its class variable (\"@@x\"), and with the id -1 an ivar\n"
+               "   of main or a global (\"$x\"). They answer 1; 0 when the program has\n"
+               "   no such variable there, or has not set the class variable yet; set\n"
+               "   answers -1 as sp_ext_ivar_set does, and checks the value as it does.\n"
+               "   sp_ext_var_names answers the names of an id, ended by NULL; NULL for\n"
+               "   an id with none.\n"
                "   sp_ext_names answers every method the program itself wrote that the\n"
                "   class or module of the id has, private ones, initialize and a\n"
                "   module's instance methods too, each with the id of the class or\n"
@@ -29372,6 +29380,9 @@ static void ext_emit_contract_decls(Buf *hb) {
                "int sp_ext_compiled_source(const void *src, size_t n);\n"
                "const sp_ext_record *sp_ext_record_of(int cls_id);\n"
                "int sp_ext_ivar_set(sp_RbVal self, const char *name, sp_RbVal v);\n"
+               "int sp_ext_var_get(int cls_id, const char *name, sp_RbVal *out);\n"
+               "int sp_ext_var_set(int cls_id, const char *name, sp_RbVal v);\n"
+               "const char *const *sp_ext_var_names(int cls_id);\n"
                "int sp_ext_send(sp_RbVal recv, const char *name, int argc, const sp_RbVal *argv, sp_RbVal *out);\n"
                "int sp_ext_send_block(sp_RbVal recv, const char *name, int argc, const sp_RbVal *argv, sp_RbVal block, sp_RbVal *out);\n"
                "int sp_ext_send_kw(sp_RbVal recv, const char *name, int argc, const sp_RbVal *argv, sp_RbVal kw, sp_RbVal block, sp_RbVal *out);\n");
@@ -29388,8 +29399,8 @@ static void ext_thunk_scalar(TyKind t, const char *ex, Buf *b) {
 static void ext_emit_arg_checks(Buf *b) {
   buf_puts(b, "static SP_COLD SP_NOINLINE SP_UNUSED void sp_ext_wrong_kind(sp_RbVal v, const char *want) {\n"
               "  sp_raise_cls(\"TypeError\", sp_sprintf(\"no implicit conversion of %s into %s\", sp_poly_class_name(v), want));\n}\n"
-              "static SP_COLD SP_NOINLINE SP_UNUSED void sp_ext_no_nil(const char *name, const char *cls, const char *want) {\n"
-              "  sp_raise_cls(\"TypeError\", sp_sprintf(\"nil for %s of %s, which the compiled code holds as %s and never as nil\", name, cls, want));\n}\n"
+              "static SP_COLD SP_NOINLINE SP_UNUSED void sp_ext_no_nil(const char *name, const char *want) {\n"
+              "  sp_raise_cls(\"TypeError\", sp_sprintf(\"nil for %s, which the compiled code holds as %s and never as nil\", name, want));\n}\n"
               "static SP_UNUSED sp_int sp_ext_arg_int(sp_RbVal v) {\n"
               "  if (v.tag == SP_TAG_FLT || (v.tag == SP_TAG_OBJ && v.cls_id < 0)) sp_ext_wrong_kind(v, \"Integer\");\n"
               "  return sp_poly_arg_int_chk(v);\n}\n"
@@ -29712,28 +29723,17 @@ static const char *ext_kind_box_id(TyKind t) {
     default: { const TyTraits *tr = ty_traits_of(t); return tr ? tr->box_id : NULL; }
   }
 }
-/* The check of a host's value v (C text) for field iv of class ci, ahead of
-   its store: the store converts as a typed program needs, which reads a
-   value of another kind as an empty or a zero one, or through a pointer it
-   is not. Such a value raises TypeError, and the field stays as it was. An
-   Integer is converted for a Float field, a big one as Integer#to_f has it,
-   where the field's own conversion is the RangeError of the typed program:
-   `big` is C that puts the boxed Float _f in the place of v. nil goes on
-   where the program has nil in the field itself (nil_fact_ivar_own).
-   Elsewhere its calls do not look for one, and nil is a TypeError. */
-static void ext_field_check(Compiler *c, int ci, int iv, const char *v, const char *big, Buf *b) {
-  const ClassInfo *k = &c->classes[ci];
-  TyKind t = k->ivar_types[iv];
+/* ext_field_check over a slot of type t, the variable `name` of `owner` (NULL for a global) */
+static void ext_slot_check(Compiler *c, TyKind t, int may_nil, const char *name, const char *owner, const char *v, const char *big, Buf *b) {
   if (t == TY_POLY) return;
-  int may_nil = repr_of_ivar(c, ci, iv).may_nil && t != TY_SYMBOL && (!nil_fact_tracked(t) || nil_fact_ivar_own(c, ci, k->ivars[iv]));
   const char *what = t == TY_BOOL ? "true or false" : ty_is_nil_or_void(t) ? "nil" : t == TY_CLASS ? "Class" :
                      t == TY_RANGE ? "Range of Integers" : t == TY_FLOAT_RANGE ? "Range of Floats" : t == TY_STR_RANGE ? "Range of Strings" :
                      t == TY_TIME_RANGE ? "Range of Times" : conv_wrong_cls_name(t), *id = ext_kind_box_id(t);
   if (ty_is_object(t)) what = class_ruby_name(c, ty_object_class(t));
   if (!what) what = "the kind of the field";
   if (!may_nil && !ty_is_nil_or_void(t))
-    buf_printf(b, "  if (%s.tag == SP_TAG_NIL) sp_ext_no_nil(\"%s\", \"%s\", \"%s\");\n", v,
-               c_lit_text(k->ivars[iv] + (k->is_struct || k->is_data)), c_lit_text(class_ruby_name(c, ci)), what);
+    buf_printf(b, "  if (%s.tag == SP_TAG_NIL) sp_ext_no_nil(\"%s%s%s\", \"%s\");\n", v,
+               c_lit_text(name), owner ? " of " : "", owner ? c_lit_text(owner) : "", what);
   /* (an object's conversion raises itself) */
   if (ty_is_object(t)) return;
   Buf fits = {0};
@@ -29757,6 +29757,21 @@ static void ext_field_check(Compiler *c, int ci, int iv, const char *v, const ch
   }
   free(fits.p);
   if (t == TY_FLOAT) buf_printf(b, "  if (%s.tag == SP_TAG_BIGINT) { sp_RbVal _f = sp_box_float(sp_poly_to_f(%s)); %s }\n", v, v, big);
+}
+/* The check of a host's value v (C text) for field iv of class ci, ahead of
+   its store: the store converts as a typed program needs, which reads a
+   value of another kind as an empty or a zero one, or through a pointer it
+   is not. Such a value raises TypeError, and the field stays as it was. An
+   Integer is converted for a Float field, a big one as Integer#to_f has it,
+   where the field's own conversion is the RangeError of the typed program:
+   `big` is C that puts the boxed Float _f in the place of v. nil goes on
+   where the program has nil in the field itself (nil_fact_ivar_own).
+   Elsewhere its calls do not look for one, and nil is a TypeError. */
+static void ext_field_check(Compiler *c, int ci, int iv, const char *v, const char *big, Buf *b) {
+  const ClassInfo *k = &c->classes[ci];
+  TyKind t = k->ivar_types[iv];
+  int may_nil = repr_of_ivar(c, ci, iv).may_nil && t != TY_SYMBOL && (!nil_fact_tracked(t) || nil_fact_ivar_own(c, ci, k->ivars[iv]));
+  ext_slot_check(c, t, may_nil, k->ivars[iv] + (k->is_struct || k->is_data), class_ruby_name(c, ci), v, big, b);
 }
 /* The instance field of class ci named ivar, or -1 */
 static int ext_field_of(const ClassInfo *k, const char *ivar) {
@@ -30056,6 +30071,148 @@ static void ext_emit_ivar_store(Compiler *c, Buf *b) {
                 "  switch (self.cls_id) {\n%s  default: return -1;\n  }\n}\n", cases.p ? cases.p : "");
   free(cases.p);
 }
+/* May the program itself leave nil in class cid's variable `name`, or in the global of that name ($ left out) for cid < 0?
+   Some write of it has a value that may be nil: its reads look for that one alone. */
+static int ext_var_nil_written(Compiler *c, const char *name, int cid) {
+  static const NodeKind gw[] = { NK_GlobalVariableWriteNode, NK_GlobalVariableOrWriteNode, NK_GlobalVariableAndWriteNode },
+                        cw[] = { NK_ClassVariableWriteNode, NK_ClassVariableOrWriteNode, NK_ClassVariableAndWriteNode };
+  for (int q = 0; q < 3; q++)
+    NT_FOREACH_KIND(c->nt, cid < 0 ? gw[q] : cw[q], w) {
+      const char *wn = nt_str(c->nt, w, "name");
+      int v = nt_ref(c->nt, w, "value");
+      if (!wn || v < 0 || (nt_kind(c->nt, v) != NK_NilNode && !nil_fact_written(c, v))) continue;
+      if (cid < 0) { if (wn[0] == '$' && sp_streq(comp_resolve_gvar(c, wn + 1), name)) return 1; continue; }
+      HolderRef h;
+      if (sp_streq(wn, name) && holder_of_node_slot(c, w, &h) && h.kind == HK_CVAR && h.cid == cid) return 1;
+    }
+  return 0;
+}
+/* Does class or module ci have the instance methods of module m as its own, by an extend? */
+static int ext_class_runs_methods_of(Compiler *c, int ci, int m) {
+  if (m < 0 || m >= c->nclasses || !comp_class_is_module(c, &c->classes[m])) return 0;
+  for (int k = ci; k >= 0; k = c->classes[k].parent)
+    for (int i = 0; i < c->classes[k].nextended_mods; i++) {
+      int e = c->classes[k].extended_mods[i];
+      if (e == m || class_mixes_in(c, e, m, 0)) return 1;
+    }
+  return 0;
+}
+/* One variable's arms of sp_ext_var_get and sp_ext_var_set: `slot` is its C static, r how it is held, `mark` the
+   statement that says it is set, or NULL. */
+static void ext_var_arms(Compiler *c, const char *name, const char *owner, const char *slot, Repr r, int may_nil, int late,
+                         const char *isset, const char *mark, Buf *get, Buf *set, Buf *names) {
+  TyKind t = r.as_ty;
+  buf_printf(names, "\"%s\", ", c_lit_text(name));
+  buf_printf(get, "  if (!strcmp(name, \"%s\")) { ", c_lit_text(name));
+  if (isset) buf_printf(get, "if (!%s) return 0; ", isset);
+  buf_puts(get, "*out = ");
+  if (t == TY_UNKNOWN || ty_is_nil_or_void(t)) buf_puts(get, "sp_box_nil()");
+  else if (r.kind == RK_OPT) buf_printf(get, "%s(%s)", oint_box(t), slot);
+  else emit_boxed_repr(c, r, slot, get);
+  buf_puts(get, "; return 1; }\n");
+  buf_printf(set, "  if (!strcmp(name, \"%s\")) {\n", c_lit_text(name));
+  /* (nothing but nil is ever in it, and the program reads it as that) */
+  if (t == TY_UNKNOWN || ty_is_nil_or_void(t)) { buf_puts(set, "    return v.tag == SP_TAG_NIL ? 1 : -1;\n  }\n"); return; }
+  if (late) buf_puts(set, "  if (v.tag == SP_TAG_NIL) return -1;\n");
+  ext_slot_check(c, t, may_nil, name, owner, "v", "v = _f;", set);
+  buf_printf(set, "    %s = ", slot);
+  if (t == TY_POLY) buf_puts(set, "v");
+  else if (r.kind == RK_OPT) buf_printf(set, "%s(v)", oint_unbox(t));
+  else if (nil_value(t)) {
+    buf_printf(set, "(v.tag == SP_TAG_NIL ? %s : ", nil_value(t));
+    emit_unbox_repr(c, r, "v", set);
+    buf_puts(set, ")");
+  }
+  else emit_unbox_repr(c, r, "v", set);
+  buf_printf(set, ";%s%s\n    return 1;\n  }\n", mark ? " " : "", mark ? mark : "");
+}
+/* Is the global of this name one the compiler made, for a version of a method or a condition that ran? */
+static int ext_var_compiler_made(const char *name) {
+  static const char *const made[] = { "__spinel_", "__cond_", "__init_ran", "__cn_branch", "__sg", "__dmcap", NULL };
+  for (int i = 0; made[i]; i++) if (!strncmp(name, made[i], strlen(made[i]))) return 1;
+  return 0;
+}
+/* sp_ext_var_get and sp_ext_var_set: a host's read and store of a variable that the program keeps in a static, by the
+   id of its class or module and its name: an ivar of the class itself ("@x"), a class variable ("@@x"), and with the id
+   -1 an ivar of main and a global ("$x"). The value is checked as for an ivar (ext_slot_check). */
+static void ext_emit_var_store(Compiler *c, Buf *b) {
+  Buf gets = {0}, sets = {0}, lists = {0}, slot = {0};
+  for (int ci = -1; ci < c->nclasses; ci++) {
+    Buf get = {0}, set = {0}, names = {0};
+    int k = ci < 0 ? c->toplevel_class : ci;
+    if (ci >= 0 && (ci == c->toplevel_class || civ_slot_per_builtin(c, ci))) continue;
+    ClassInfo *cl = k >= 0 ? &c->classes[k] : NULL;
+    const char *owner = ci < 0 ? "main" : class_ruby_name(c, ci);
+    /* (a method of a module that the class extends, or of a module that extends itself, reads these as nil) */
+    for (int i = 0; ci >= 0 && i < c->n_ext_unset_ivars; i++)
+      if (ext_class_runs_methods_of(c, ci, c->ext_unset_ivars[i].cls)) {
+        buf_printf(&set, "  if (!strcmp(name, \"%s\")) return -1;\n", c_lit_text(c->ext_unset_ivars[i].name));
+      }
+    for (int i = 0; ci >= 0 && i < cl->ncvars; i++) {
+      Repr r = repr_of_cvar(c, ci, i);
+      buf_setf(&slot, "cvar_%s_%s", comp_class_sym(cl), cl->cvars[i] + 2);
+      char isset[320], mark[330];
+      int probed = cvar_defined_probed(c, cl->cvars[i]);
+      if (probed) { snprintf(isset, sizeof isset, "%s__set", slot.p); snprintf(mark, sizeof mark, "%s = 1;", isset); }
+      ext_var_arms(c, cl->cvars[i], owner, slot.p, r, r.kind == RK_OPT || (r.may_nil && ext_var_nil_written(c, cl->cvars[i], ci)), 0,
+                   probed ? isset : NULL, probed ? mark : NULL, &get, &set, &names);
+    }
+    for (int i = 0; cl && i < cl->nivars; i++) {
+      const char *iv = cl->ivars[i];
+      if (!iv || iv[0] != '@' || !comp_ivar_on(cl, i, IVS_CLASS)) continue;
+      HolderRef h;
+      if (!holder_ivar_named(c, k, iv, IVS_CLASS, &h)) continue;
+      Repr r = h.r;
+      TyKind t = r.as_ty;
+      if (civ_is_oint(c, k, i)) r.kind = RK_OPT;
+      int own = nil_fact_ivar_own(c, k, iv);
+      char mb[320];
+      buf_setf(&slot, "civ_%s_%s", comp_class_sym(cl), iv_c(iv + 1));
+      ext_var_arms(c, iv, owner, slot.p, r, r.kind == RK_OPT || (r.may_nil && t != TY_SYMBOL && (!nil_fact_tracked(t) || own)),
+                   nil_fact_tracked(t) && !ty_is_array(t) && !ty_is_hash(t) && !ty_is_string(t) && own == 2,
+                   NULL, civ_set_mark(c, k, iv, mb, sizeof mb), &get, &set, &names);
+    }
+    /* (the accessors of a class itself keep theirs boxed) */
+    for (int w = 0; ci >= 0 && w < 2; w++)
+      for (int i = 0; i < (w ? cl->nsg_writers : cl->nsg_readers); i++) {
+        const char *base = w ? cl->sg_writers[i] : cl->sg_readers[i];
+        if (comp_is_sg_civ(cl, base) || (w && comp_is_sg_reader(cl, base))) continue;
+        SP_NAME(ivn);
+        buf_setf(&slot, "sg_%s_%s", comp_class_sym(cl), base);
+        ext_var_arms(c, sp_namef(&ivn, "@%s", base), owner, slot.p, repr_storage(c, TY_POLY), 1, 0, NULL, NULL, &get, &set, &names);
+      }
+    for (int i = 0; ci < 0 && i < c->ngvars; i++) {
+      LocalVar *g = &c->gvars[i];
+      if (!isalpha((unsigned char)g->name[0]) && g->name[0] != '_') continue;
+      /* (the runtime's own, $stdout or $LOAD_PATH, which a host asks the runtime, and a cell of the compiler's) */
+      if (gvar_name_runtime_owned(g->name) || ext_var_compiler_made(g->name)) continue;
+      if (comp_gvar_is_interp_flag(g->name) || cplan_cell_dropped(c, g) || (!is_scalar_ret(g->type) && !ty_is_nil_or_void(g->type))) continue;
+      Repr r = repr_of_holder(c, &(HolderRef){ .kind = HK_GVAR, .lv = g });
+      SP_NAME(gn); SP_NAME(mk);
+      int probed = gvar_defined_probed(c, g->name);
+      buf_setf(&slot, "gv_%s", g->name);
+      int nil = r.kind == RK_OPT || (r.may_nil && ext_var_nil_written(c, g->name, -1));
+      const char *mark = probed ? sp_namef(&mk, "gvdef_%s = 1;", g->name) : NULL;
+      ext_var_arms(c, sp_namef(&gn, "$%s", g->name), NULL, slot.p, r, nil, 0, NULL, mark, &get, &set, &names);
+      /* (and by the other names an alias gives it) */
+      for (int a = 0; a < c->ngvar_aliases; a++)
+        if (sp_streq(comp_resolve_gvar(c, c->gvar_alias_from[a]), g->name))
+          ext_var_arms(c, sp_namef(&gn, "$%s", c->gvar_alias_from[a]), NULL, slot.p, r, nil, 0, NULL, mark, &get, &set, &names);
+    }
+    if (get.p || set.p) {
+      buf_printf(&gets, "  case %d:\n%s  return 0;\n", ci, get.p ? get.p : "");
+      buf_printf(&sets, "  case %d:\n%s  return 0;\n", ci, set.p);
+      buf_printf(&lists, "  case %d: { static const char *const n[] = { %s0 }; return n; }\n", ci, names.p ? names.p : "");
+    }
+    free(get.p); free(set.p); free(names.p);
+  }
+  free(slot.p);
+  buf_printf(b, "SP_COLD int sp_ext_var_get(int cls_id, const char *name, sp_RbVal *out) {\n  (void)name; (void)out;\n  switch (cls_id) {\n%s  default: return 0;\n  }\n}\n"
+                "SP_COLD int sp_ext_var_set(int cls_id, const char *name, sp_RbVal v) {\n  (void)name; (void)v;\n  switch (cls_id) {\n%s  default: return 0;\n  }\n}\n"
+                "const char *const *sp_ext_var_names(int cls_id) {\n  switch (cls_id) {\n%s  default: return 0;\n  }\n}\n",
+             gets.p ? gets.p : "", sets.p ? sets.p : "", lists.p ? lists.p : "");
+  free(gets.p); free(sets.p); free(lists.p);
+}
 static void ext_emit_method_tables(Compiler *c, Buf *b) {
   if (!g_ext_classes || !*g_ext_classes) return;
   ext_emit_method_typedef(b);
@@ -30123,6 +30280,7 @@ static void ext_emit_method_tables(Compiler *c, Buf *b) {
                 "  default: return 0;\n  }\n}\n", recs.p ? recs.p : "");
   free(recs.p);
   ext_emit_ivar_store(c, b);
+  ext_emit_var_store(c, b);
   ext_emit_name_tables(c, b);
   ext_emit_source_test(c, b);
   buf_puts(b, "const sp_ext_method *sp_ext_methods(int cls_id) {\n  switch (cls_id) {\n");

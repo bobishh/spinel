@@ -780,6 +780,25 @@ variable's type cannot hold raises `TypeError`, as an attr writer's does; an
 Integer is converted for a Float. The host tests for a frozen object itself
 (`test/ext/writers_kind_host.c`).
 
+`sp_ext_var_get(cls_id, name, &out)` and `sp_ext_var_set(cls_id, name, v)`
+read and store a variable of the program that is no object's: with the id of
+a class or a module, an instance variable of the class itself (`"@x"`) or a
+class variable of its own (`"@@x"`); with the id -1, an instance variable of
+main or a global (`"$x"`, by an alias too). Both answer 1. They answer 0 when
+the program has no such variable there, and `sp_ext_var_get` does too for a
+class variable that is not set yet, where the program asks whether it is. A
+value is checked and converted as `sp_ext_ivar_set` does it, and nil raises
+`TypeError` where the program never has nil in the variable. Compiled code
+reads what the host stores, also in a variable that the program only reads.
+`sp_ext_var_set` answers -1 for nil in a variable of a class that holds an
+object and is nil only until the program sets it, and for an instance
+variable that a method of an extended module reads and nothing sets.
+`sp_ext_var_names(cls_id)` lists the names, NULL at the end, and is NULL for
+an id with none. Interpreter flags (`$VERBOSE`, `$DEBUG`) and the globals of
+the runtime (`$stdout`, `$~`) are not among them, and constants are not
+either: compiled code has their values in place
+(`test/ext/vars_host.c`).
+
 A host that runs Ruby of its own (an interpreter) asks two more functions
 before it changes a class of the program. Compiled code calls the program's
 methods directly, whatever the host defines of the name.

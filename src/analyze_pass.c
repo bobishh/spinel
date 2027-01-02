@@ -1763,6 +1763,10 @@ void ext_unset_ivar_note(Compiler *c, int cls, const char *nm) {
   c->ext_unset_ivars[c->n_ext_unset_ivars].cls = cls;
   c->ext_unset_ivars[c->n_ext_unset_ivars++].name = sp_xstrdup(nm);
 }
+/* --ext-class: is an ivar read in scope s one of a class itself or of main, which a host may set (sp_ext_var_set)? */
+int ext_sets_own_ivar(const Scope *s) {
+  return g_ext_classes && *g_ext_classes && (!s || s->is_cmethod || s->class_id < 0);
+}
 /* Whether note i is of a method that an object of class ci may run: one of
    the class, of an ancestor, of a module in one, or of an opened builtin */
 int ext_ivar_read_unset(Compiler *c, int ci, int i) {
@@ -1805,6 +1809,7 @@ void rewrite_never_set_ivar_reads(Compiler *c) {
               c->toplevel_class;
     if (cls < 0 || cls >= c->nclasses || class_ivar_pinned(&c->classes[cls], nm)) continue;
     if (!ivar_never_set_in(c, nm, cls)) continue;
+    if (ext_sets_own_ivar(s)) continue;
     if (g_ext_classes) ext_unset_ivar_note(c, cls, nm);
     if (!under_defined) hit[nh++] = id;
   }

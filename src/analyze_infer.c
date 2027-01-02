@@ -18541,7 +18541,7 @@ static TyKind infer_ivar_read(Compiler *c, const NodeTable *nt, int id) {
   /* an ivar the program never sets reads nil; a slot a declaration types keeps that type. */
   if (ty_is_untyped(ci->ivar_types[iv]) &&
       !class_ivar_pinned(ci, nm) && ivar_never_set_in(c, nm, cls_id))
-    return TY_NIL;
+    return iec < 0 && ext_sets_own_ivar(s) ? TY_POLY : TY_NIL;
   /* an UNMARKED read of a shared-mutable string slot demotes to the plain
      string type (copy-read), mirroring the local-read demotion (#3227) */
   return ci->ivar_types[iv];
