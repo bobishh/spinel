@@ -8261,7 +8261,8 @@ static int forwarding_prot_open(Compiler *c, int id, int at, int cls, int sg) {
   int scope = cs && !cs->is_cmethod ? cs->class_id : -1;
   if (scope < 0 && cs && !cs->is_cmethod && scalar_copy_self_class(c, cs) >= 0) return -1;
   int caller = rebound ? cplan_protected_caller(c, id, scope) : scope;
-  if (caller == CPLAN_SELF_UNKNOWN) return -1;
+  /* (a block no one tells the self of: the scope's is the caller, as in method_vis_for_caller) */
+  if (caller == CPLAN_SELF_UNKNOWN) caller = scope;
   if (caller < 0) return 0;
   if (cplan_protected_owner_open(c, caller, 0, at)) return 1;
   if (comp_class_is_module(c, &c->classes[caller])) return -1;
@@ -8275,8 +8276,8 @@ static void forwarding_cell_eq(Compiler *c, const char *cell, int v, char *out, 
 }
 /* The forwarding entry that a visibility word over an inherited method, or a module's, makes, as class cls's lookup
    of name meets it: its cell with *f the entry and *at the word's class, -1 where there is none or the method cls
-   reaches is not the one the word forwards to. */
-static int forwarding_vis_entry(Compiler *c, int id, int cls, int sg, const char *name, ElabForwarding *f, int *at) {
+   reaches is not the one the word forwards to, or that one is protected and the caller does not take it (prot). */
+static int forwarding_vis_entry(Compiler *c, int id, int cls, int sg, const char *name, int prot, ElabForwarding *f, int *at) {
   int cell = -1, k = cls;
   /* (the word's class, or the nearest class above cls that has one: its entry is what cls's lookup meets first, where
      the method cls reaches is the inherited one the word forwards to) */
@@ -8284,7 +8285,7 @@ static int forwarding_vis_entry(Compiler *c, int id, int cls, int sg, const char
     cell = sg ? elab_cforwarding_cell(c, k, name, f) : elab_forwarding_cell(c, k, name, f);
     if (cell < 0) k = c->classes[k].parent;
   }
-  if (cell < 0 || f->owner < 0 || f->owner == k || (f->vis != SP_VIS_PUBLIC && f->vis != SP_VIS_PRIVATE)) return -1;
+  if (cell < 0 || f->owner < 0 || f->owner == k || (f->vis != SP_VIS_PUBLIC && f->vis != SP_VIS_PRIVATE && !prot)) return -1;
   int t = call_target(c, id, cls, name, sg ? CT_CMETHOD : 0, NULL);
   if (t < 0) return -1;
   /* (a module's method is reached as the class's copy of it: the same def) */
@@ -8300,7 +8301,7 @@ static int forwarding_vis_cond(Compiler *c, int id, int cls, int sg, const char 
   cond[0] = pcond[0] = 0;
   *pself = -1;
   ElabForwarding f;
-  int at = -1, cell = forwarding_vis_entry(c, id, cls, sg, name, &f, &at);
+  int at = -1, cell = forwarding_vis_entry(c, id, cls, sg, name, 1, &f, &at);
   if (cell < 0) return 0;
   int priv = 0, prot = 0;
   for (int j = 0; j < f.n; j++) {
@@ -8314,13 +8315,22 @@ static int forwarding_vis_cond(Compiler *c, int id, int cls, int sg, const char 
     priv = 1;
   }
   /* (a protected word: open to a caller whose self is kind_of the word's class, a refusal to any other) */
-  if (prot) {
+  /* (a public_send takes a protected method from no caller) */
+  int sent = nt_vis_enforce(c->nt, id);
+  if (prot && !sent) {
     int open = forwarding_prot_open(c, id, at, cls, sg);
     if (open < 0) return 0;
     if (open == 2) *pself = at;
     else if (open) prot = 0;
   }
-  if (!priv && !prot) return 0;
+  /* (an inherited protected method: until a word has run, a refusal to a caller whose self is no kind_of its class) */
+  int before = 0;
+  if (f.vis == SP_VIS_PROTECTED) {
+    int open = sent ? 0 : forwarding_prot_open(c, id, f.owner, cls, sg);
+    if (open < 0 || open == 2 || (!open && *pself >= 0)) return 0;
+    before = !open;
+  }
+  if (!priv && !prot && !before) return 0;
   /* (a call every run of which comes after the words, each made for sure: the table's answer, the last word's) */
   ElabWindow w;
   if (elab_call_window(c, id, &w) == ELAB_YES && !w.post) {
@@ -8345,7 +8355,8 @@ static int forwarding_vis_cond(Compiler *c, int id, int cls, int sg, const char 
     snprintf(cond, cap, "(!(%s && %s))", made, vpub);
   }
   else if (priv) snprintf(cond, cap, "(%s && %s)", made, vpriv);
-  if (prot) snprintf(pcond, pcap, "(%s && %s)", made, vprot);
+  if (before) snprintf(pcond, pcap, "(!(%s) || %s)", made, vprot);
+  else if (prot) snprintf(pcond, pcap, "(%s && %s)", made, vprot);
   return 1;
 }
 /* See call_plan.h. */
@@ -14493,7 +14504,7 @@ int cplan_class_guarded_cells(Compiler *c, int cls, const char *name, int mask, 
    method's own liveness is also the run's (left to the chain's cells). */
 static int forwarding_presence_cells(Compiler *c, int id, int k, const char *qm, int mask, CplanCells *out) {
   ElabForwarding f;
-  int at = -1, cell = forwarding_vis_entry(c, id, k, 0, qm, &f, &at);
+  int at = -1, cell = forwarding_vis_entry(c, id, k, 0, qm, 0, &f, &at);
   if (cell < 0) return 0;
   CplanCells chain;
   if (cplan_presence_cells(c, id, k, CT_REACH, qm, 7, &chain) && !cplan_cells_fixed(&chain)) return 0;
@@ -14524,7 +14535,7 @@ void cplan_word_names_each(Compiler *c, int cls, void (*fn)(void *ud, const char
    the class's own, listed by the word's visibility once it has run and not before. */
 int cplan_own_word_cells(Compiler *c, int id, int cls, const char *name, int mask, CplanCells *out) {
   ElabForwarding f;
-  int at = -1, cell = forwarding_vis_entry(c, id, cls, 0, name, &f, &at);
+  int at = -1, cell = forwarding_vis_entry(c, id, cls, 0, name, 0, &f, &at);
   if (cell < 0 || at != cls || !cplan_word_on_unowned(c, cls, name)) return 0;
   /* (a word that keeps the visibility makes no entry of the class's, as CRuby's) */
   int changes = 0;

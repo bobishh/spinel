@@ -17808,13 +17808,12 @@ static int emit_forwarding_vis_guard(Compiler *c, int id, Buf *b) {
                                                          (vr.vis == SP_VIS_PRIVATE || vr.vis == SP_VIS_PROTECTED))))
     return 0;
   int pself = -1;
-  /* (a public_send is no plain call, but one the table answers public meets a private word's cells the same) */
-  int enforced = !vr.plain && (vr.kind == CVR_NONE || (vr.kind == CVR_INSTANCE && vr.vis == SP_VIS_PRIVATE)) &&
+  /* (a public_send is no plain call, but meets a private or protected word's cells the same) */
+  int enforced = !vr.plain && (vr.kind == CVR_NONE || (vr.kind == CVR_INSTANCE && vr.vis != SP_VIS_PUBLIC)) &&
                  nt_vis_enforce(c->nt, id);
   if ((!vr.plain && !enforced) || vr.at_main || vr.vcid < 0 || vr.vcid >= c->nclasses || !vr.vnm ||
       !(cm ? cplan_cforwarding_vis_cond : cplan_forwarding_vis_cond)(c, id, vr.vcid, vr.vnm, cond, sizeof cond, pcond,
                                                                     sizeof pcond, &pself)) return 0;
-  if (enforced && pcond[0]) return 0;
   if (pself >= 0 && !forwarding_self_cond(c, id, pself, vr.vcid, pcond, sizeof pcond)) return 0;
   /* (forced where the table's answer is none: the instance's, or a class method's on cm_cls) */
   int forced = cm ? cm_cls >= 0 : 1;
