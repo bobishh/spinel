@@ -310,7 +310,8 @@ static void isa_mark_reads(Compiler *c, int root, Scope *s, const char *pn, TyKi
       comp_set_nilnarrow(c, root, t);
     return;
   }
-  if ((t == TY_POLY_ARRAY || t == TY_STRING) && ty && nt_kind(nt, root) == NK_CallNode) {
+  int boxed = t == TY_STRING && isa_str_call_boxed(c, root) ? nt_ref(nt, root, "receiver") : -1;
+  if ((t == TY_POLY_ARRAY || t == TY_STRING) && boxed < 0 && ty && nt_kind(nt, root) == NK_CallNode) {
     int recv = nt_ref(nt, root, "receiver");
     const char *cn = nt_str(nt, root, "name");
     const char *rn = recv >= 0 && nt_kind(nt, recv) == NK_LocalVariableReadNode
@@ -320,7 +321,7 @@ static void isa_mark_reads(Compiler *c, int root, Scope *s, const char *pn, TyKi
       comp_set_nilnarrow(c, recv, t);
   }
   int is_container = (k == NK_ArrayNode || k == NK_HashNode);
-  int nr = nt_num_refs(nt, root), boxed = t == TY_STRING && isa_str_call_boxed(c, root) ? nt_ref(nt, root, "receiver") : -1;
+  int nr = nt_num_refs(nt, root);
   for (int i = 0; i < nr; i++)
     if (boxed < 0 || nt_ref_at(nt, root, i) != boxed) isa_mark_reads(c, nt_ref_at(nt, root, i), s, pn, t);
   int na = nt_num_arrs(nt, root);
