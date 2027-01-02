@@ -1,0 +1,5 @@
+[["letter", "ASCII-8BIT", "a"], ["digit", "ASCII-8BIT", nil]]
+[false, nil, nil, nil, {"other" => nil}]
+{}
+{"next" => nil}
+{}

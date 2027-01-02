@@ -24,15 +24,14 @@ typedef struct mrb_regexp_pattern mrb_regexp_pattern;
    `source`, group 0 first; unmatched groups are -1. ncaps is the number
    of valid ints (2 per group, group 0 included). The positions of a pattern
    with more than 31 groups are in `wide`, a block of the GC, while `is_wide`
-   is set. `pat` is the regexp
-   pattern of the last successful regexp match (NULL for string-literal
-   matches, getch/get_byte, dup/clone, or no match). */
+   is set. `pat` keeps the last attempted Regexp, even on a miss,
+   until another pattern or a reset clears it. */
 #define SP_SS_MAXCAP 64
 typedef struct sp_StringScanner_s {
   sp_int                    cls_id;       /* object header: runtime class id, compiler-stamped */
   sp_String                *str;          /* the String it was opened on or handed, as its shared handle */
   const char               *source;       /* str's bytes, read again on each entry (sc_sync) */
-  const mrb_regexp_pattern *pat;          /* last matched regexp (program-lifetime, not GC-traced) */
+  const mrb_regexp_pattern *pat;          /* last attempted regexp (program-lifetime, not GC-traced) */
   int64_t                   m_off, m_len; /* the last match: source[m_off, m_len] */
   int64_t                   pos;
   int64_t                   last_pos;     /* pos before the last advance (unscan rewinds here) */

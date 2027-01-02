@@ -429,18 +429,21 @@ static int sc_do_match(sp_StringScanner *sc, const mrb_regexp_pattern *pat, cons
   sc_sync(sc);
   int64_t slen = (int64_t)sp_str_byte_len(sc->source);
   int64_t orig_pos = sc->pos;
-  if (orig_pos > slen) { sc_clear_match(sc); return 0; }   /* the String shrank below the pointer */
+  /* A miss still exposes the Regexp's names, with nil values. */
+  sc_clear_match(sc);
+  sc->pat = pat;
+  if (orig_pos > slen) return 0;   /* the String shrank below the pointer */
   int64_t mstart, mlen = 0, match_len, consumed;
   const int size = sc_caps_room(sc, pat);
   int *caps = sc_caps(sc);
   if (forward) {
     mstart = sc_match_forward(pat, lit, sc->source, slen, orig_pos, sc->fixed_anchor, &mlen, caps, size, &sc->ncaps);
-    if (mstart < 0) { sc_clear_match(sc); return 0; }
+    if (mstart < 0) return 0;
     match_len = mlen;
     consumed = (mstart + mlen) - orig_pos;
   } else {
     mlen = sc_match_at_pos(pat, lit, sc->source, slen, orig_pos, sc->fixed_anchor, caps, size, &sc->ncaps);
-    if (mlen < 0) { sc_clear_match(sc); return 0; }
+    if (mlen < 0) return 0;
     mstart = caps[0];
     match_len = caps[1] - caps[0];
     consumed = mlen;
@@ -449,7 +452,6 @@ static int sc_do_match(sp_StringScanner *sc, const mrb_regexp_pattern *pat, cons
   sc->match_start = mstart;
   sc_set_match(sc, mstart, match_len);
   sc->matched_p = 1;
-  sc->pat = pat;
   if (advance) sc->pos = orig_pos + consumed;
   *orig_pos_out = orig_pos;
   *consumed_out = consumed;
@@ -576,22 +578,20 @@ sp_RbVal sp_StringScanner_captures(sp_StringScanner *sc) {SP_GC_ROOT(sc);
   return sp_box_poly_array(a);
 }
 
-/* StringScanner#named_captures: {String name => String | nil}. Returns an
-   empty Hash when not matched or when the matched pattern has no named
-   groups (matches CRuby). */
+/* Each capture name is a binary String, independent of the subject. */
 sp_RbVal sp_StringScanner_named_captures(sp_StringScanner *sc) {SP_GC_ROOT(sc);
   if (!sp_json_mk_hash_fn) return sp_box_nil();
   sp_RbVal h = sp_json_mk_hash_fn();
   SP_GC_ROOT_RBVAL(h);
-  if (!sc || !sc->matched_p || !sc->pat || !sp_json_hash_set_fn) return h;
+  if (!sc || !sc->pat || !sp_json_hash_set_fn) return h;
   int n = re_num_named(sc->pat);
   for (int i = 0; i < n; i++) {
     int g = -1;
     const char *nm = re_named_name(sc->pat, i, &g);
     if (!nm) continue;
-    const char *k = sp_hash_key_from_bytes(nm, strlen(nm), 0);
+    const char *k = sp_hash_key_from_bytes(nm, strlen(nm), 1);
     SP_GC_ROOT_STR(k);
-    g = sp_re_name_group(sc->pat, nm, sc_caps(sc), sc->ncaps);
+    if (sc->matched_p) g = sp_re_name_group(sc->pat, nm, sc_caps(sc), sc->ncaps);
     const char *val = sp_StringScanner_aref(sc, g);
     sp_RbVal v = val ? sp_box_str_new(val) : sp_box_nil();
     SP_GC_ROOT_RBVAL(v);
