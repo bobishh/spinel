@@ -7638,7 +7638,23 @@ static int transform_bang_walk(Compiler *c, int id, int recv, int late) {
   int walk = blk;
   nt_node_set_ref(nt, walk, "parameters", bparams);
   nt_node_set_ref(nt, walk, "body", te_stmts1(nt, tf_walk_step(nt, &w, bval, walk)));
-  int st[7], ns = 0;
+  int st[8], ns = 0;
+  /* Check the original method before the walk can call clear or each
+     on a non-Hash. The safe-navigation guard surrounds this sequence.
+     Both constants are the top-level ones (::Hash), whatever the
+     enclosing module holds. */
+  int hk = nt_new_node(nt, "ConstantPathNode"), nme = nt_new_node(nt, "ConstantPathNode");
+  nt_node_set_str(nt, hk, "name", "Hash");
+  nt_node_set_str(nt, nme, "name", "NoMethodError");
+  int check = te_call(nt, te_lvread(nt, w.h), "is_a?", te_args1(nt, hk), -1);
+  int miss = te_call(nt, -1, "raise", te_args1(nt, nme), -1);
+  nt_mark_builtin_call(nt, miss);
+  nt_node_set_str(nt, miss, "miss_name", nm);
+  nt_node_set_ref(nt, miss, "miss_self", te_lvread(nt, w.h));
+  int guard = nt_new_node(nt, "UnlessNode");
+  nt_node_set_ref(nt, guard, "predicate", check);
+  nt_node_set_ref(nt, guard, "statements", te_stmts1(nt, miss));
+  st[ns++] = guard;
   /* (a frozen receiver raises before the block runs: clear raises
      FrozenError as the bang form does, and runs only then) */
   int fz = nt_new_node(nt, "IfNode");
