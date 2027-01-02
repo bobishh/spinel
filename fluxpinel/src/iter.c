@@ -18,6 +18,7 @@ typedef struct {
   sp_RbVal src;           /* rooted by the caller: the receiver, the items of a
                              finite Enumerator, or a walker over a generator */
   int range;
+  int live_array;         /* an independent run reading the Array as it changes */
   int walk;               /* src is a walker (sp_enum_walker_boxed) */
   sp_PolyPolyHash *hash;  /* a Hash: src itself, or a poly copy of a typed one */
   sp_int i, last;
@@ -93,6 +94,7 @@ static int fx_seq_open(sp_RbVal r, FxSeq *s) {
   s->i = 0;
   s->range = 0;
   s->walk = 0;
+  s->live_array = 0;
   s->hash = NULL;
   if (fx_is_array(r)) return 1;
   /* a String or Symbol Range: the Enumerator of the runtime that steps one
@@ -117,6 +119,19 @@ static int fx_seq_open(sp_RbVal r, FxSeq *s) {
   /* an Enumerator: its items, or one item at a time from a generator, so
      that an endless one stops where the block breaks */
   if (r.tag == SP_TAG_OBJ && r.cls_id == SP_BUILTIN_ENUMERATOR && r.v.p) {
+    /* A block starts from the beginning, independently of #next and #peek.
+       Walk a Hash in the caller so its insertion guard ends with the block. */
+    sp_Enumerator *e = (sp_Enumerator *)r.v.p;
+    if (sp_enum_hash_each(e)) {
+      s->hash = sp_poly_as_poly_poly_hash(sp_enum_str(e)->ary);
+      s->i = sp_enum_str(e)->ary_arg;
+      return 1;
+    }
+    if (sp_enum_ary_read_live(e) && !sp_enum_str(e)->ary_hash) {
+      s->src = sp_box_obj(sp_enum_ary_rewound(e), SP_BUILTIN_ENUMERATOR);
+      s->live_array = 1;
+      return 1;
+    }
     /* a live one (each_char of a String handle) is read as a copy that
        holds its items as they are now */
     r = s->src = sp_box_obj(sp_enum_walk((sp_Enumerator *)r.v.p), SP_BUILTIN_ENUMERATOR);
@@ -162,6 +177,7 @@ static int fx_seq_next(FxSeq *s, sp_RbVal *v) {
     else s->i++;
     return 1;
   }
+  if (s->live_array) return sp_enum_ary_pull((sp_Enumerator *)s->src.v.p, FALSE, v);
   if (s->walk) {
     if (s->i >= sp_enum_walk_len(s->src)) return 0;
     *v = sp_enum_walk_at(s->src, s->i++);
@@ -170,7 +186,14 @@ static int fx_seq_next(FxSeq *s, sp_RbVal *v) {
   if (s->hash) {
     const sp_int slot = fx_hash_step(s->hash, s->mark);
     if (slot < 0) return 0;
-    *v = fx_pair(s->hash->keys[slot], s->hash->vals[slot]);
+    int kind = s->src.cls_id == SP_BUILTIN_ENUMERATOR
+                 ? sp_enum_str((sp_Enumerator *)s->src.v.p)->ary_kind : SP_ENUM_ARY_EACH;
+    if (kind == SP_ENUM_ARY_KEY) *v = s->hash->keys[slot];
+    else if (kind == SP_ENUM_ARY_VALUE) *v = s->hash->vals[slot];
+    else {
+      *v = fx_pair(s->hash->keys[slot], s->hash->vals[slot]);
+      if (kind == SP_ENUM_ARY_PAIRS) *v = fx_pair(*v, sp_box_int(s->i++));
+    }
     return 1;
   }
   if (s->i >= sp_poly_length(s->src)) return 0;
@@ -571,22 +594,22 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
      (#<Enumerator: {a: 1}:each>); a Range with no end, or with an infinite
      Float end, gives the endless generator of the runtime, read only as
      far as first(n) or next pulls it. The Array arms are in array.c. */
-  int hash_each = fx_is_hash(r) && (FX_IS("each_pair") || FX_IS("each_key") || FX_IS("each_value"));
-  if (argc == 0 && (FX_IS("each") || FX_IS("each_with_index") || hash_each) && (fx_is_hash(r) || fx_is_range(r))) {
+  if (argc == 0 && fx_is_hash(r) && (FX_IS("each") || FX_IS("each_pair") || FX_IS("each_key") ||
+                                      FX_IS("each_value") || FX_IS("each_entry") || FX_IS("each_with_index") ||
+                                      FX_IS("reverse_each"))) {
+    sp_Enumerator *e = FX_IS("each_with_index") ? sp_Enumerator_new_ewi(r, 0) : sp_poly_each_enum(r, name);
+    *out = sp_box_obj(e, SP_BUILTIN_ENUMERATOR);
+    return 1;
+  }
+  if (argc == 0 && (FX_IS("each") || FX_IS("each_with_index")) && fx_is_range(r)) {
     SP_GC_ROOT_RBVAL(r);
-    const sp_Range *g = fx_is_range(r) ? (const sp_Range *)r.v.p : NULL;
-    if (g && g->nobeg) sp_raise_cls("TypeError", "can't iterate from NilClass");
+    const sp_Range *g = (const sp_Range *)r.v.p;
+    if (g->nobeg) sp_raise_cls("TypeError", "can't iterate from NilClass");
     const char *m = sp_sprintf("%s", name);
     SP_GC_ROOT_STR(m);
     sp_Enumerator *e;
-    if (g && (g->noend || (g->fe && g->fend == HUGE_VAL))) e = sp_range_endless_step(sp_box_int(g->first), sp_box_int(1));
-    else if (hash_each && !FX_IS("each_pair")) {
-      sp_PolyPolyHash *h = sp_poly_as_poly_poly_hash(r);
-      sp_PolyArray *a = sp_PolyArray_new();
-      SP_GC_ROOT(a);
-      for (sp_int i = 0; i < SP_HLEN(h); i++) sp_PolyArray_push(a, name[5] == 'k' ? h->keys[h->order[i]] : h->vals[h->order[i]]);
-      e = sp_Enumerator_new_from_items(a);
-    } else e = sp_Enumerator_new_from_items(fx_seq_array(r));
+    if (g->noend || (g->fe && g->fend == HUGE_VAL)) e = sp_range_endless_step(sp_box_int(g->first), sp_box_int(1));
+    else e = sp_Enumerator_new_from_items(fx_seq_array(r));
     SP_GC_ROOT(e);
     if (FX_IS("each_with_index")) e = sp_Enumerator_with_index(e, 0);
     sp_enum_with_src(e, r, m);
@@ -637,9 +660,9 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
     *out = sp_box_obj(e, SP_BUILTIN_ENUMERATOR);
     return 1;
   }
-  /* reverse_each with no block on a Hash or a Range; the Array arm is in
+  /* reverse_each with no block on a Range; the Array arm is in
      array.c */
-  if ((fx_is_hash(r) || fx_is_range(r)) && argc == 0 && FX_IS("reverse_each")) {
+  if (fx_is_range(r) && argc == 0 && FX_IS("reverse_each")) {
     SP_GC_ROOT_RBVAL(r);
     sp_PolyArray *a = fx_seq_array(r);
     SP_GC_ROOT(a);
@@ -668,10 +691,14 @@ static int fx_seq_collector(sp_RbVal r, const char *name, int argc, sp_RbVal *ar
   if (argc == 0 && fx_blockless(r, name, out)) return 1;
   if (argc != 0 || !fx_collector_kind(name) || (!fx_is_array(r) && !fx_is_hash(r) && !fx_is_range(r))) return 0;
   SP_GC_ROOT_RBVAL(r);
-  sp_PolyArray *a = fx_seq_array(r);
-  SP_GC_ROOT(a);
   const char *m = sp_sprintf("%s", name);
   SP_GC_ROOT_STR(m);
+  if (fx_is_array(r) || fx_is_hash(r)) {
+    *out = sp_box_obj(sp_enum_ary_new(r, SP_ENUM_ARY_EACH, 0, m), SP_BUILTIN_ENUMERATOR);
+    return 1;
+  }
+  sp_PolyArray *a = fx_seq_array(r);
+  SP_GC_ROOT(a);
   sp_Enumerator *e = sp_Enumerator_new_from_items(a);
   SP_GC_ROOT(e);
   sp_enum_with_src(e, r, m);
@@ -807,7 +834,7 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
     *out = memo ? argv[0] : fx_collect_done(k, acc);
     return 1;
   }
-  if (argc == 0 && (FX_IS("each") || FX_IS("each_entry") || (s.hash && FX_IS("each_pair")))) {
+  if (argc == 0 && (FX_IS("each") || FX_IS("each_entry") || (fx_is_hash(r) && FX_IS("each_pair")))) {
     while (fx_seq_next(&s, &v)) { fx_y1(blk, v); FX_STOP(); }
     /* each_entry is a method of Enumerable: it answers its receiver, an
        Enumerator too */
