@@ -5546,6 +5546,8 @@ static SP_O0_INLINE sp_RbVal sp_poly_abs(sp_RbVal v) { if (v.tag == SP_TAG_INT) 
 /* Rational#rationalize(eps) with a boxed eps: exact unless a Float or a
    Complex (whose abs is a Float), as sp_rational_rationalize tells apart. */
 static inline sp_Rational sp_rational_rationalize_v(sp_Rational r, sp_RbVal eps) {
+  if (eps.tag == SP_TAG_INT || (sp_poly_is_rational(eps) && eps.v.p))
+    return sp_rational_rationalize_exact(r, sp_poly_as_rational(eps));
   if (!sp_poly_tower_p(eps)) sp_raise_poly_nomethod0("abs", eps);
   if (eps.tag == SP_TAG_OBJ && eps.cls_id == SP_BUILTIN_COMPLEX && eps.v.p)
     return sp_rational_rationalize(r, sp_complex_abs(*(sp_Complex *)eps.v.p), 0);

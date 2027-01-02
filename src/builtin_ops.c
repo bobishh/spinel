@@ -1146,10 +1146,11 @@ static const BuiltinOp bop_rows[] = {
   { TY_RATIONAL, "to_r",        0,   0, BF_ANY, TY_RATIONAL,   BOPE_TEMPLATE, "$r" },
   { TY_RATIONAL, "to_r",        0, 127, BF_ANY, TY_RATIONAL,   BOPE_NONE },
   { TY_RATIONAL, "rationalize", 0,   0, BF_ANY, TY_RATIONAL,   BOPE_TEMPLATE, "$r" },
-  /* rationalize(eps): the simplest rational within eps of self, by the
-     Float path (it builds the [self-eps, self+eps] interval) (#3057) */
+  /* Keep the endpoints exact for a Rational or Integer epsilon. */
   { TY_RATIONAL, "rationalize", 1,   1, BF_ANY, TY_RATIONAL,   BOPE_TEMPLATE,
-    "sp_rational_rationalize($r, sp_rational_to_f($e0), 1)", BOP_K(TY_RATIONAL) },
+    "sp_rational_rationalize_exact($r, $e0)", BOP_K(TY_RATIONAL) },
+  { TY_RATIONAL, "rationalize", 1,   1, BF_ANY, TY_RATIONAL,   BOPE_TEMPLATE,
+    "sp_rational_rationalize_exact($r, sp_rational_new($e0, 1))", BOP_K(TY_INT) },
   /* a Complex epsilon: refused, as the Float conversion refuses it */
   { TY_RATIONAL, "rationalize", 1,   1, BF_ANY, TY_RATIONAL,   BOPE_TEMPLATE,
     "sp_rational_rationalize($r, $f0, 0)", BOP_K(TY_COMPLEX) },

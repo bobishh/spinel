@@ -1408,6 +1408,33 @@ sp_Rational sp_float_rationalize(sp_float f, sp_float eps) {
   if (neg && n == (sp_rat_wide)INTPTR_MIN) sp_raise_cls("RangeError", "Rational out of sp_int range");
   return sp_rational_new_wide(neg ? -n : n, d);
 }
+/* The continued fraction of an exact interval. Keep each endpoint as
+   a pair: after removing a shared integer part, reciprocation swaps the
+   endpoints. Both remainders are then positive and strictly smaller than
+   their denominators, bounding the recursion as in Euclid's algorithm. */
+static void sp_simplest_exact(sp_rat_wide ln, sp_rat_wide ld, sp_rat_wide hn, sp_rat_wide hd,
+                              sp_rat_wide *np, sp_rat_wide *dp) {
+  sp_rat_wide k = ln / ld, rem = ln % ld;
+  if (ln <= 0 || rem == 0 || hn / hd != k) {
+    *np = k + (rem > 0);   /* ceil of the lower endpoint */
+    *dp = 1;
+    return;
+  }
+  sp_rat_wide n, d;
+  sp_simplest_exact(hd, hn % hd, ld, rem, &n, &d);
+  *np = SP_RAT_ADD(SP_RAT_MUL(k, n), d);
+  *dp = n;
+}
+
+sp_Rational sp_rational_rationalize_exact(sp_Rational r, sp_Rational eps) {
+  if (eps.num == 0) return r;
+  sp_rat_wide x = SP_RAT_MUL(r.num, eps.den), e = SP_RAT_MUL(eps.num, r.den);
+  sp_rat_wide den = SP_RAT_MUL(r.den, eps.den), n, d;
+  if (x < 0) x = SP_RAT_SUB((sp_rat_wide)0, x);
+  if (e < 0) e = SP_RAT_SUB((sp_rat_wide)0, e);
+  sp_simplest_exact(SP_RAT_SUB(x, e), den, SP_RAT_ADD(x, e), den, &n, &d);
+  return sp_rational_new_wide(r.num < 0 ? SP_RAT_SUB((sp_rat_wide)0, n) : n, d);
+}
 /* Rational#rationalize(eps) on the Float path: CRuby answers self when the
    ends are equal. A Float eps makes the ends Floats, equal when eps is too
    small to move self's Float value. An exact eps (Integer, Rational) leaves
