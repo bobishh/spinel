@@ -871,13 +871,13 @@ static int bam_versions_of(Compiler *c, int k, const char *sym, int any_prepend)
    argument, or the value of a local whose every read in its scope is one
    of those), 2 where such a local is also asked about itself (owner,
    parameters, source_location: a read of no argument answering no
-   Method), 0 otherwise. A split capture's value is the arm's: a read
+   Method) or unbound, 0 otherwise. A split capture's value is the arm's: a read
    asking about the Method is split by the same arm (bam_split_reflect),
    so it reads the arm's capture. */
 static int bam_use_calls(const NodeTable *nt, const int *par, int v) {
   static const char *const C[] = { "call", "()", "[]", "===", "to_proc", "yield", NULL };
   static const char *const R[] = { "owner", "name", "original_name", "arity", "parameters", "source_location",
-                                   "receiver", "inspect", "to_s", NULL };
+                                   "receiver", "inspect", "to_s", "unbind", NULL };
   int p = par[v];
   if (p < 0) return 0;
   if (nt_kind(nt, p) == NK_BlockArgumentNode) return 1;
@@ -912,7 +912,7 @@ static int bam_value_only_called(Compiler *c, int id) {
   return ok;
 }
 /* Is the Method capture `id` makes, or a local it is written to, the receiver of a call that reads the capture for its
-   one method (`o.method(:m).unbind`, `m.bind(o)`, `m.super_method`: neither of bam_use_calls's)? Such a call needs
+   one method (`o.method(:m).owner`, `m.bind(o)`, `m.super_method`: neither of bam_use_calls's)? Such a call needs
    the capture whole, and a split's value has none. */
 static int bam_value_asked(Compiler *c, int id) {
   const NodeTable *nt = c->nt;
@@ -3057,7 +3057,11 @@ static int bam_split_poly_versions(Compiler *c, int id, int recv, const char *sy
       nt_ref(nt, id, "block") >= 0)
     return 0;
   bam_use = bam_value_only_called(c, id);
-  if (!bam_use && bam_value_asked(c, id)) return 0;
+  /* (`x.method(:sym).unbind`: the capture is put in a local below, whose unbind takes the arm's) */
+  int up = bam_use ? -1 : comp_parent_map(c)[id];
+  if (up >= 0 && !(nt_kind(nt, up) == NK_CallNode && sp_streq(nt_str(nt, up, "name"), "unbind") && nt_ref(nt, up, "receiver") == id &&
+                   nt_ref(nt, up, "arguments") < 0 && nt_ref(nt, up, "block") < 0 && !nt_safe_nav(nt, up))) up = -1;
+  if (!bam_use && up < 0 && bam_value_asked(c, id)) return 0;
   int nk = 0, any_prepend = -1;
   const int *ks = poly_recv_classes(c, id, &nk);
   int vk[16], nvk = 0;
@@ -3070,6 +3074,19 @@ static int bam_split_poly_versions(Compiler *c, int id, int recv, const char *sy
   }
   if (nvk == 0) return 0;
   int base = nt->count;
+  if (up >= 0) {
+    char hold[96];
+    snprintf(hold, sizeof hold, "__bmu_%s", comp_node_tag(c, id));
+    int st[2] = { ast_lvar_write(nt, hold, id), te_call(nt, ast_lvar_read(nt, hold), "unbind", -1, -1) };
+    nt_copy_loc(nt, st[1], up);
+    int body = ast_stmts(nt, st, 2);
+    nt_node_reset_keep_loc(nt, up, "ParenthesesNode");
+    nt_node_set_ref(nt, up, "body", body);
+    comp_stamp_scope_from(c, base, up);
+    Scope *hs = comp_scope_of(c, up);
+    if (hs) lv_set_type(scope_local_intern(hs, hold), TY_METHOD);
+    return 1;   /* (split in the next round, as a local's) */
+  }
   const char *rn = nt_str(nt, recv, "name");
   int fb = bo_shallow_copy(nt, id);
   if (fb < 0) return -1;

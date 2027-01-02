@@ -1,0 +1,27 @@
+[TypeError, "bind argument must be an instance of P"]
+[NameError, "undefined method 's' for class 'Integer'"]
+[[:p, 7], [:r, 7], [:q, 7]]
+[:p, 1]
+[:p, 9]
+P
+:s
+-1
+[:r, 2]
+[:r, 9]
+R
+:s
+-1
+[:q, 3]
+[:q, 9]
+Q
+:s
+-1
+[:p, 1]
+[:r, 8]
+[:q, 3]
+[[:p, 1], [:r, 2], [:q, 3]]
+[:p, 1]
+[[:p2, 7], [:r2, 7], [:q, 7]]
+[[:p2, 4], [:r2, 5], [:q, 3]]
+true
+false
