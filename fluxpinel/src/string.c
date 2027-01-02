@@ -341,43 +341,6 @@ static sp_RbVal fx_str_encode(sp_RbVal r, const char *name, int argc, sp_RbVal *
   return sp_box_str_new(fx_str_newline(result, mode));
 }
 
-/* A field of s in the encoding of s (the shared empty String cannot be
-   marked as binary). */
-static const char *fx_str_field(const char *s, sp_int at, sp_int n) {
-  if (!sp_str_is_binary(s)) return sp_str_from_bytes(s + at, (size_t)n);
-  if (!n) return sp_str_empty_binary();
-  return sp_str_bin_like(s, (char *)sp_str_from_bytes(s + at, (size_t)n));
-}
-
-/* split on runs of whitespace, as CRuby's awk mode: the leading
-   whitespace goes, a positive limit keeps the rest in the last field, and
-   a negative one keeps the empty field after trailing whitespace */
-static sp_StrArray *fx_str_split_ws(const char *s, sp_int limit) {
-  SP_GC_ROOT_STR(s);
-  sp_StrArray *a = sp_StrArray_new();
-  SP_GC_ROOT(a);
-  sp_int len = (sp_int)sp_str_byte_len(s), i = 0;
-  /* a limit of 1 is the String as it is */
-  if (limit == 1) {
-    if (len) fx_strs_push(a, s);
-    return a;
-  }
-  while (i < len && isspace((unsigned char)s[i])) i++;
-  while (i < len) {
-    if (limit > 0 && a->len == limit - 1) {
-      fx_strs_push(a, fx_str_field(s, i, len - i));
-      return a;
-    }
-    sp_int j = i;
-    while (j < len && !isspace((unsigned char)s[j])) j++;
-    fx_strs_push(a, fx_str_field(s, i, j - i));
-    i = j;
-    while (i < len && isspace((unsigned char)s[i])) i++;
-    if (i == len && j < len && limit < 0) fx_strs_push(a, fx_str_field(s, len, 0));
-  }
-  return a;
-}
-
 /* upcase, downcase, capitalize and swapcase with options, checked as
    CRuby's check_case_options: :ascii alone, :turkic with :lithuanian,
    :fold for downcase only. :ascii takes the ASCII helpers, :turkic the
@@ -595,13 +558,15 @@ static int fx_string_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv
     *out = name[6] ? sp_PolyArray_get(p, 0) : sp_box_poly_array(p);
     return 1;
   }
-  /* split with nil or " " as the pattern: on runs of whitespace, with a
-     limit. The table has the form with no argument. */
-  if (FX_IS("split") && argc >= 1 && argc <= 2 && (argv[0].tag == SP_TAG_NIL || (fx_is_string(argv[0]) && !strcmp(sp_poly_recv_s(argv[0], name), " "))) &&
-      (argc < 2 || argv[1].tag == SP_TAG_INT)) {
+  /* The builtin table handles split with no argument. A String separator
+     without a limit goes through the String wrapper in builtin.c. */
+  if (FX_IS("split") && ((argc == 1 && argv[0].tag == SP_TAG_NIL) ||
+      (argc == 2 && argv[1].tag == SP_TAG_INT && (argv[0].tag == SP_TAG_NIL || fx_is_string(argv[0]))))) {
     const char *s = sp_poly_recv_s(r, name);
     SP_GC_ROOT_STR(s);
-    *out = fx_box_poly_arr(sp_box_nullable_obj(fx_str_split_ws(s, argc == 2 ? argv[1].v.i : 0), SP_BUILTIN_STR_ARRAY));
+    const char *sep = argv[0].tag == SP_TAG_NIL ? NULL : sp_poly_recv_s(argv[0], name);
+    sp_StrArray *parts = sp_str_split_limit(s, sep, argc == 2 ? argv[1].v.i : 0);
+    *out = fx_box_poly_arr(sp_box_nullable_obj(parts, SP_BUILTIN_STR_ARRAY));
     return 1;
   }
   /* scan and split with a pattern of no kind: TypeError, as CRuby words it */
@@ -758,11 +723,6 @@ static int fx_string_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv
       return 1;
     }
     if (FX_IS("clamp")) { *out = sp_poly_clamp(r, a, b); return 1; }
-    if (fx_is_string(a) && b.tag == SP_TAG_INT && FX_IS("split") && strcmp(sp_poly_recv_s(a, name), " ")) {
-      sp_StrArray *p = sp_str_split_limit(sp_poly_recv_s(r, name), sp_poly_recv_s(a, name), b.v.i);
-      *out = fx_box_poly_arr(sp_box_nullable_obj(p, SP_BUILTIN_STR_ARRAY));
-      return 1;
-    }
     if (FX_IS("setbyte")) {
       /* Either conversion can freeze or resize the receiver. Check it
          and resolve negative offsets against the resulting String. */
