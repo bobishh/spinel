@@ -754,6 +754,7 @@ static void fx_global_init(void) {
   /* Enumerator::Chain: lib/fluxpinel/chain.rb of Fluxpinel. The chain of
      the runtime reads its sources to the end when it is made. */
   fx_autoload_builtin(fx_builtin("Enumerator"), sp_sym_intern("Chain"), fx_dir_path(FX_LIB_DIR, "/fluxpinel/chain.rb"));
+  fx_autoload_builtin(fx_builtin("Enumerator"), sp_sym_intern("Product"), fx_dir_path(FX_LIB_DIR, "/fluxpinel/product.rb"));
   fx_autoload_builtin(L.object, sp_sym_intern("TracePoint"), fx_dir_path(FX_LIB_DIR, "/fluxpinel/trace_point.rb"));
   fx_autoload_builtin(L.object, sp_sym_intern("ErrorHighlight"), fx_dir_path(FX_LIB_DIR, "/error_highlight.rb"));
   /* Warning: lib/fluxpinel/warning.rb of Fluxpinel. spinel has none. */

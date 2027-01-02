@@ -1189,6 +1189,18 @@ static int fx_fiber_class(FxClass *k, const char *name, int argc, sp_RbVal *argv
     *out = sp_box_obj(sp_CondVar_new(), SP_BUILTIN_CONDVAR);
     return 1;
   }
+  if (!strcmp(cn, "Enumerator") && FX_IS("product")) {
+    if (argc && fx_is_kwhash(argv[argc - 1])) {
+      sp_enum_product_kw_check(argv[--argc]);
+    }
+    sp_RbVal product;
+    if (!fx_const_scoped(k, sp_sym_intern("Product"), &product)) return 0;
+    sp_RbVal walk = fx_send(product, "new", argc, argv);
+    SP_GC_ROOT_RBVAL(walk);
+    if (blk) fx_send_b(walk, "each", 0, NULL, blk);
+    *out = blk ? sp_box_nil() : walk;
+    return 1;
+  }
   if (!strcmp(cn, "Enumerator") && FX_IS("new")) {
     if (!blk) sp_raise_cls("ArgumentError", "tried to create Proc object without a block");
     if (argc > 1) fx_arity_error(argc, 0, 1, 0);

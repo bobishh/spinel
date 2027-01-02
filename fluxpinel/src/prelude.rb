@@ -267,13 +267,6 @@ class Enumerator
       end
     end
   end
-
-  def self.product(*enums)
-    lists = enums.map { |e| e.to_a }
-    all = lists.empty? ? [[]] : lists[0].product(*lists[1..])
-    all.each { |t| yield t }
-    nil
-  end
 end
 
 class Hash
