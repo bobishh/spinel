@@ -591,8 +591,11 @@ static int ivs_base_kind(Compiler *c, int cid, const char *ivn) {
    the program's of that name that such a call can reach may write anything,
    so a program with one leaves every class unmarked. */
 static int ivs_dyn_set_user(Compiler *c) {
+  int named = an_scopes_named_first(c, "instance_variable_set") >= 0;
   for (int i = 0; i < c->pres.ndyn; i++) {
     int u = c->pres.dyn[i];
+    /* (a class's own method of the name is a scope of the name, and only a pin binds the call to another) */
+    if (!named && !cplan_pinned(c, u)) continue;
     for (int q = 0; q < c->nclasses; q++)
       if (call_target(c, u, q, "instance_variable_set", CT_OWN | CT_CMETHOD, NULL) >= 0 ||
           call_target(c, u, q, "instance_variable_set", CT_OWN, NULL) >= 0) return 1;
