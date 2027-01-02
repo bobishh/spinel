@@ -4577,6 +4577,13 @@ int container_elem_read_p(const NodeTable *nt, int id);
 const char *poly_enum_op_for(const char *name);
 int enum_proc_blockless_enum(const char *name);
 int poly_blk_prearm_name(const char *name);
+/* The runtime's unit for a String's chars, bytes, lines, codepoints, grapheme_clusters or each_grapheme_cluster with a
+   block (sp_poly_str_units_proc), or NULL. */
+const char *poly_str_units_op(const char *name);
+/* ...for a zero-argument call with a block, or without one where no other arm has the Array (grapheme_clusters) */
+static inline const char *poly_str_units_call(const char *name, int block) {
+  return block || (name && sp_streq(name, "grapheme_clusters")) ? poly_str_units_op(name) : NULL;
+}
 /* 1 for an Array iterator outside the poly surface that a poly dispatch's
    default arm serves by re-entering the builtin call with the block, given
    argc arguments (any form for a negative argc; see compiler.c) */

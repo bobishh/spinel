@@ -2866,6 +2866,21 @@ int hoist_block_proc(Compiler *c, int cblk) {
    inline that was handed a real proc (`g(&l)` inlining `@h.two(&b)`), that
    proc. -1 when there is neither. */
 int hoist_dispatch_blk_proc(Compiler *c, int id, int cblk) {
+  /* (a block made for a forwarded `&pr` or `&`, `{ |x| pr.call(x) }`: an arm of the program's may yield any number of
+     values, which the callable itself takes) */
+  if (cblk >= 0 && nt_int(c->nt, cblk, "fwd_one", 0)) {
+    Buf pb = {0};
+    if (emit_fwd_step_proc(c, cblk, &pb)) {
+      int t = ++g_tmp;
+      emit_indent(g_pre, g_indent);
+      buf_printf(g_pre, "sp_Proc *_t%d = %s;\n", t, pb.p);
+      emit_indent(g_pre, g_indent);
+      buf_printf(g_pre, "SP_GC_ROOT(_t%d);\n", t);
+      free(pb.p);
+      return t;
+    }
+    free(pb.p);
+  }
   if (cblk >= 0) return hoist_block_proc(c, cblk);
   if (nt_ref(c->nt, id, "block") < 0 || !g_cg.yield.proc_ref) return -1;
   int t = ++g_tmp;

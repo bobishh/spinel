@@ -7700,6 +7700,10 @@ static inline void sp_PolyArray_set(sp_PolyArray *a, sp_int i, sp_RbVal v);   /*
    writes it back. Answers the receiver. */
 sp_RbVal sp_poly_fill(sp_RbVal recv, sp_RbVal v, int argc, sp_oint start, sp_oint len);
 sp_RbVal sp_poly_split_ws_proc(sp_RbVal str, sp_Proc *blk);
+/* (what sp_poly_str_units_proc walks) */
+enum { SP_STR_UNIT_CHAR, SP_STR_UNIT_BYTE, SP_STR_UNIT_LINE, SP_STR_UNIT_CODEPOINT, SP_STR_UNIT_CLUSTER };
+sp_RbVal sp_poly_str_units_proc(sp_RbVal str, int unit, sp_Proc *blk);
+sp_RbVal sp_poly_str_scan_proc(sp_RbVal str, sp_RbVal pat, sp_Proc *blk);
 sp_RbVal sp_poly_fill_proc(sp_RbVal recv, sp_Proc *blk, int argc, sp_RbVal a0, sp_RbVal a1, sp_RbVal a2);
 /* One element such a loop stores, in the original's own representation and
    under the write-back's checks: a typed Array cannot take an element of

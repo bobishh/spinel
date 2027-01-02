@@ -2333,7 +2333,7 @@ typedef enum {
 typedef enum {
   /* the tag pre-arms of a zero-argument dispatch (emit_poly_prearms0) */
   PB_LEN, PB_EMPTY, PB_CLASS_NAMED, PB_CLASS_REFLECT, PB_OSTRUCT, PB_TO_A, PB_IO_REWIND,
-  PB_IO_PUTS, PB_IOZ, PB_REDUCE, PB_INT_CHR, PB_STRT, PB_SPLIT,
+  PB_IO_PUTS, PB_IOZ, PB_REDUCE, PB_INT_CHR, PB_STRT, PB_SPLIT, PB_STR_UNITS,
   /* ... and the rest of its pre-arms (emit_poly_prearms0_blk) */
   PB_ENUM_PROC, PB_SYNC, PB_CALLABLE, PB_CLS_MEMBERS,
   /* its builtin cases after the class arms (emit_poly_cases0) */
@@ -2346,7 +2346,7 @@ typedef enum {
   PB_N_IO_FLUSH, PB_N_IO_CLOSE, PB_N_ENUM_TO_A, PB_N_CONDVAR, PB_N_THREAD_READER,
   /* the tag pre-arms of a dispatch with arguments (emit_poly_prearms_n) */
   PB_COVER, PB_TRY_CONVERT, PB_GCDLCM, PB_UNPACK1, PB_INCLUDE, PB_STR_DELETE, PB_STR_PARTITION,
-  PB_STR_SETOP, PB_STORE, PB_STR_ENCODE, PB_STR_SPLIT_N, PB_INT_BITREF,
+  PB_STR_SETOP, PB_STORE, PB_STR_ENCODE, PB_STR_SPLIT_N, PB_STR_SCAN, PB_INT_BITREF,
   /* a String's element store, ahead of the switch (emit_poly_str_aset_prearm) */
   PB_STR_ASET,
   /* its builtin cases after the class arms (emit_poly_cases_n) */

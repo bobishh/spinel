@@ -234,6 +234,21 @@ static int isa_array_read_only(const char *nm) {
   return str_in(nm, R);
 }
 
+/* A String's `v.chars(&b)` or `v.scan(re, &b)`, or its grapheme_clusters, in a program with a method of the name: no
+   body was made for the block while v might hold that method's object, and the typed String's emitters read one. The
+   boxed dispatch hands the units to the Proc. */
+static int isa_str_call_boxed(Compiler *c, int id) {
+  const NodeTable *nt = c->nt;
+  const char *name = nt_kind(nt, id) == NK_CallNode ? nt_str(nt, id, "name") : NULL;
+  if (!name || nt_kind(nt, nt_ref(nt, id, "receiver")) != NK_LocalVariableReadNode) return 0;
+  int argc = 0, n = 0;
+  (void)nt_call_args(nt, id, &argc);
+  if (is_scan_name(name) ? argc != 1 : argc != 0 || !poly_str_units_op(name)) return 0;
+  if (!nt_call_has_block_arg(nt, id) && !sp_streq(name, "grapheme_clusters") && !sp_streq(name, "each_grapheme_cluster")) return 0;
+  (void)comp_poly_candidates(c, name, &n);
+  return n > 0;
+}
+
 /* String methods that neither change the receiver nor answer it. */
 static int isa_string_read_only(const char *nm) {
   static const char *const R[] = {
@@ -295,7 +310,8 @@ static void isa_mark_reads(Compiler *c, int root, Scope *s, const char *pn, TyKi
       comp_set_nilnarrow(c, root, t);
     return;
   }
-  if ((t == TY_POLY_ARRAY || t == TY_STRING) && ty && nt_kind(nt, root) == NK_CallNode) {
+  int boxed = t == TY_STRING && isa_str_call_boxed(c, root) ? nt_ref(nt, root, "receiver") : -1;
+  if ((t == TY_POLY_ARRAY || t == TY_STRING) && boxed < 0 && ty && nt_kind(nt, root) == NK_CallNode) {
     int recv = nt_ref(nt, root, "receiver");
     const char *cn = nt_str(nt, root, "name");
     const char *rn = recv >= 0 && nt_kind(nt, recv) == NK_LocalVariableReadNode
@@ -306,7 +322,8 @@ static void isa_mark_reads(Compiler *c, int root, Scope *s, const char *pn, TyKi
   }
   int is_container = (k == NK_ArrayNode || k == NK_HashNode);
   int nr = nt_num_refs(nt, root);
-  for (int i = 0; i < nr; i++) isa_mark_reads(c, nt_ref_at(nt, root, i), s, pn, t);
+  for (int i = 0; i < nr; i++)
+    if (boxed < 0 || nt_ref_at(nt, root, i) != boxed) isa_mark_reads(c, nt_ref_at(nt, root, i), s, pn, t);
   int na = nt_num_arrs(nt, root);
   for (int i = 0; i < na; i++) {
     int n2 = 0;

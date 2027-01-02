@@ -13251,6 +13251,43 @@ sp_RbVal sp_poly_split_ws_proc(sp_RbVal str, sp_Proc *blk) {
   return str;
 }
 
+/* `str.chars(&blk)` and its kin on a boxed String: the block takes each unit and the answer is the String; the Array of
+   them where blk is NULL. The bytes, and the codepoints of a String of one byte each, are read as they are on each
+   turn; the others are the String's as it was at the call. */
+sp_RbVal sp_poly_str_units_proc(sp_RbVal str, int unit, sp_Proc *blk) {
+  SP_GC_ROOT(blk); SP_GC_ROOT_RBVAL(str);
+  sp_IntArray *cps = NULL; SP_GC_ROOT(cps);
+  if (blk && (unit == SP_STR_UNIT_BYTE || unit == SP_STR_UNIT_CODEPOINT)) {
+    sp_String *h = sp_poly_recv_strbuf(str, unit == SP_STR_UNIT_BYTE ? "bytes" : "codepoints"); SP_GC_ROOT(h);
+    if (unit == SP_STR_UNIT_CODEPOINT) cps = sp_str_codepoints_walk(h);
+    for (sp_int i = 0; i < (cps ? sp_IntArray_length(cps) : (sp_int)sp_str_byte_len(sp_String_cstr(h))); i++)
+      (void)sp_penum_call1(blk, sp_box_int(cps ? sp_codepoints_walk_at(cps, i) : (sp_int)(unsigned char)sp_String_cstr(h)[i]));
+    return str;
+  }
+  const char *s = sp_rbval_string_bytes(str); SP_GC_ROOT_STR(s);
+  sp_RbVal list = unit == SP_STR_UNIT_BYTE ? sp_box_int_array(sp_str_bytes(s))
+                : unit == SP_STR_UNIT_CODEPOINT ? sp_box_int_array(sp_str_codepoints(s))
+                : sp_box_str_array(unit == SP_STR_UNIT_LINE ? sp_str_lines(s)
+                                   : unit == SP_STR_UNIT_CLUSTER ? sp_str_gclusters(s) : sp_str_chars(s));
+  if (!blk) return list;
+  SP_GC_ROOT_RBVAL(list);
+  for (sp_int i = 0; i < sp_poly_arr_len(list); i++) (void)sp_penum_call1(blk, sp_poly_arr_get(list, i));
+  return str;
+}
+
+/* `str.scan(pat, &blk)` on a boxed String: the block takes each match (the row of its groups where pat has any) and the
+   answer is the String; the Array of them where blk is NULL. */
+sp_RbVal sp_poly_str_scan_proc(sp_RbVal str, sp_RbVal pat, sp_Proc *blk) {
+  SP_GC_ROOT(blk); SP_GC_ROOT_RBVAL(str); SP_GC_ROOT_RBVAL(pat);
+  if (!blk) return sp_box_poly_array(sp_scan_boxed_poly(sp_rbval_string_bytes(str), pat));
+  sp_String *h = sp_poly_recv_strbuf(str, "scan"); SP_GC_ROOT(h);
+  pat = sp_scan_pattern(pat);
+  sp_re_scan_it it; sp_re_scan_begin(&it, h); SP_GC_ROOT_STR(it.snap);
+  sp_RbVal m = sp_box_nil(); SP_GC_ROOT_RBVAL(m);
+  while (sp_re_scan_next_boxed(pat, &it, &m)) (void)sp_penum_call1(blk, m);
+  return str;
+}
+
 /* `recv.fill(a0, a1, a2, &blk)` on a boxed Array: the values are the block's for each index of the span, or a0 where
    blk is NULL. */
 sp_RbVal sp_poly_fill_proc(sp_RbVal recv, sp_Proc *blk, int argc, sp_RbVal a0, sp_RbVal a1, sp_RbVal a2) {

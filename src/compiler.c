@@ -10313,12 +10313,21 @@ const char *poly_enum_op_for(const char *name) {
 /* Does a poly dispatch's builtin pre-arm (emit_poly_prearms0_blk) drive a
    zero-argument call's block of this name as a proc: an Enumerable walk,
    each_index, times, a String's each_line, each_char, each_byte or
-   each_codepoint, a Mutex's synchronize? */
+   each_codepoint, chars and its kin, a Mutex's synchronize? */
 int poly_blk_prearm_name(const char *name) {
   return poly_enum_op_for(name) ||
          (name && (sp_streq(name, "each_index") || sp_streq(name, "times") || sp_streq(name, "each_line") ||
                  sp_streq(name, "each_char") || sp_streq(name, "each_byte") || sp_streq(name, "each_codepoint") ||
-                 sp_streq(name, "synchronize")));
+                 sp_streq(name, "synchronize") || poly_str_units_op(name)));
+}
+const char *poly_str_units_op(const char *name) {
+  static const struct { const char *name, *op; } rows[] = {
+    { "chars", "SP_STR_UNIT_CHAR" }, { "bytes", "SP_STR_UNIT_BYTE" }, { "lines", "SP_STR_UNIT_LINE" },
+    { "codepoints", "SP_STR_UNIT_CODEPOINT" }, { "grapheme_clusters", "SP_STR_UNIT_CLUSTER" },
+    { "each_grapheme_cluster", "SP_STR_UNIT_CLUSTER" },
+  };
+  for (size_t i = 0; name && i < sizeof rows / sizeof rows[0]; i++) if (sp_streq(name, rows[i].name)) return rows[i].op;
+  return NULL;
 }
 
 /* The Array iterators (iter_row) that the poly surface (poly_enum_op_for)

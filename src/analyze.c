@@ -13249,6 +13249,17 @@ static int demr_rewrite_reduce_indexed(Compiler *c, NodeTable *nt, int id, DemrR
   return 0;
 }
 
+/* A grapheme call renamed while its receiver was a String (demr_rewrite_grapheme), which widened since to a box that
+   may hold an object with a method of the name: the name as written again, whose dispatch has a String's arm. */
+static int demr_restore_grapheme(Compiler *c, NodeTable *nt, int id, DemrRecvTy *rty, int *changed) {
+  const char *wn = nt_str(nt, id, "written_name");
+  if (!wn || rty->recv < 0 || !(sp_streq(wn, "grapheme_clusters") || sp_streq(wn, "each_grapheme_cluster")) ||
+      demr_recv_ty(c, rty) != TY_POLY || !an_live_user_defines_or_reads(c, wn)) return 0;
+  nt_node_set_str(nt, id, "name", wn);
+  *changed = 1;
+  return 1;
+}
+
 static int demr_rewrite_grapheme(Compiler *c, NodeTable *nt, int id, const char *nm,
                                  DemrRecvTy *rty, int *changed) {
   /* grapheme clusters take the chars/each_char machinery, marked so that
@@ -14539,6 +14550,7 @@ static int desugar_enum_named_call(Compiler *c, int id, NodeTable *nt, const cha
   case 'c':
     if (sp_streq(nm, "collect") || sp_streq(nm, "cycle"))
       return demr_rewrite_range_enum0(c, nt, id, rty, changed);
+    if (sp_streq(nm, "chars")) return demr_restore_grapheme(c, nt, id, rty, changed);
     if (sp_streq(nm, "codepoints") && nt_ref(nt, id, "block") >= 0 &&
         nt_str(nt, id, "written_name") && sp_streq(nt_str(nt, id, "written_name"), "each_codepoint")) {
       /* the receiver widened after the walk above was chosen (a String that
@@ -14594,6 +14606,7 @@ static int desugar_enum_named_call(Compiler *c, int id, NodeTable *nt, const cha
       }
       return 0;
     }
+    if (sp_streq(nm, "each_char")) return demr_restore_grapheme(c, nt, id, rty, changed);
     if (sp_streq(nm, "each_grapheme_cluster"))
       return demr_rewrite_grapheme(c, nt, id, nm, rty, changed);
     if (sp_streq(nm, "end"))
@@ -15189,7 +15202,7 @@ static int demr_is_candidate(Compiler *c, const NodeTable *nt, int id, const cha
   case 'b':
     return sp_streq(nm, "begin") && blk < 0 && demr_call_argc(nt, id) == 0;
   case 'c':
-    return sp_streq(nm, "codepoints") && blk >= 0 && nt_str(nt, id, "written_name") != NULL;
+    return (sp_streq(nm, "chars") || (sp_streq(nm, "codepoints") && blk >= 0)) && nt_str(nt, id, "written_name") != NULL;
   case 'd':
     return (sp_streq(nm, "default") || sp_streq(nm, "default=")) &&
            nt_kind(nt, recv) == NK_LocalVariableReadNode;
@@ -15202,7 +15215,7 @@ static int demr_is_candidate(Compiler *c, const NodeTable *nt, int id, const cha
       return nt_ref(nt, id, "arguments") < 0 && blk >= 0 && nt_kind(nt, blk) == NK_BlockNode;
     if (sp_streq(nm, "each_pair"))
       return blk < 0;
-    return sp_streq(nm, "each_grapheme_cluster");
+    return sp_streq(nm, "each_grapheme_cluster") || (sp_streq(nm, "each_char") && nt_str(nt, id, "written_name") != NULL);
   case 'g':
     return sp_streq(nm, "grapheme_clusters");
   case 'n':

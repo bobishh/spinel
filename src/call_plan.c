@@ -32639,7 +32639,7 @@ static int cpoly_n_is_generic_default(const NodeTable *nt, int id, const char *n
   if (out_aref2) *out_aref2 = is_aref2;
   if (out_fetch) *out_fetch = is_fetch;
   return !ps->pred && !(ps->strftime && ps->ncand == 0) && !is_aref && !is_aref2 && !is_fetch &&
-         !ps->include && !ps->push && !ps->cover && !ps->gcdlcm && !ps->strdel && !ps->strsplit &&
+         !ps->include && !ps->push && !ps->cover && !ps->gcdlcm && !ps->strdel && !ps->strsplit && !ps->strscan &&
          !ps->pdelete && !ps->pdig && !ps->pvalues_at && !ps->pfirstn && !ps->pmerge;
 }
 
@@ -32803,6 +32803,7 @@ static void cpoly_prearms_n(Compiler *c, int id, const char *name, int argc, con
       if (ps->strencode && pos_argc <= 2 && (ret == TY_POLY || ret == TY_STRING)) cpoly_family(p, cap, PB_STR_ENCODE);
       if (ps->strsplit && (ret == TY_STR_ARRAY || ret == TY_POLY_ARRAY || ret == TY_POLY))
         cpoly_family(p, cap, PB_STR_SPLIT_N);
+      if (ps->strscan && ret == TY_POLY) cpoly_family(p, cap, PB_STR_SCAN);
     }
     if (ps->strsetop_n && ps->str_arm != CP_STR_NONE &&
         (sp_streq(name, "count") ? ret == TY_POLY || ret == TY_INT : ret == TY_POLY || ret == TY_STRING))
@@ -33258,8 +33259,8 @@ static int cpoly_str_trial(Compiler *c, int id, const char *name, int argc, cons
     if (subtree_has_side_effect(c, argv[a]) && comp_ntype(c, argv[a]) != atmp_ty[a]) return 0;
   TyKind bt = c->poly_builtin_ty && id < c->node_cap ? c->poly_builtin_ty[id] : TY_UNKNOWN;
   if (bt == TY_UNKNOWN || (ret != TY_POLY && bt != ret)) return 0;
-  static const int str_tag[] = { PB_LEN, PB_EMPTY, PB_STRT, PB_SPLIT, PB_UNPACK1, PB_STR_DELETE,
-                                 PB_STR_PARTITION, PB_STR_SETOP, PB_STR_ENCODE, PB_STR_SPLIT_N };
+  static const int str_tag[] = { PB_LEN, PB_EMPTY, PB_STRT, PB_SPLIT, PB_STR_UNITS, PB_UNPACK1, PB_STR_DELETE,
+                                 PB_STR_PARTITION, PB_STR_SETOP, PB_STR_ENCODE, PB_STR_SPLIT_N, PB_STR_SCAN };
   for (size_t i = 0; i < sizeof str_tag / sizeof str_tag[0]; i++)
     if (cplan_poly_has_family(p, str_tag[i])) return 0;
   /* an Integer's bit reference reads a String's character too */
@@ -33292,6 +33293,7 @@ static void cpoly_prearms0(Compiler *c, int id, const char *name, const PolySpec
   if (blockless && cpoly_name_in(name, reduce)) cpoly_family(p, cap, PB_REDUCE);
   int sci = comp_core_class(c, CORE_STRING);
   if (sci >= 0 && call_target(c, id, sci, name, 0, NULL) >= 0) return;
+  if (ret == TY_POLY && poly_str_units_call(name, !blockless)) { cpoly_family(p, cap, PB_STR_UNITS); return; }
   int fits = cpoly_name_in(name, strt_s) ? ret == TY_POLY || ret == TY_STRING
            : sp_streq(name, "bytes") ? ret == TY_POLY || ret == TY_INT_ARRAY
            : sp_streq(name, "chars") ? ret == TY_POLY || ret == TY_STR_ARRAY : 0;
@@ -49485,6 +49487,8 @@ void poly_specials_n(Compiler *c, int id, const char *name, int argc, const int 
                     (repr_as_ty(c, argv[0]) == TY_STRING ||
                      repr_as_ty(c, argv[0]) == TY_NIL ||
                      repr_as_ty(c, argv[0]) == TY_REGEX);
+  /* (a `&b` the emission has no body of: the String arm hands the matches to the Proc) */
+  int is_strscan = is_scan_name(name) && argc == 1 && !has_splat_arg && nt_call_has_block_arg(nt, id);
   int is_pred = poly_pred_kind(name, argc);
   /* String#encode when a user class also owns `encode`: the String receiver
      needs a pre-arm, or a genuine String falls to the switch's raising
@@ -49648,8 +49652,9 @@ void poly_specials_n(Compiler *c, int id, const char *name, int argc, const int 
   s->pstore = is_pstore;
   s->straset = is_straset;
   s->strsplit = is_strsplit;
+  s->strscan = is_strscan;
   s->unpack1 = is_ppack && is_unpack1;
-  s->str_arm = (is_strdel || is_strpart || is_strencode || is_strsplit ||
+  s->str_arm = (is_strdel || is_strpart || is_strencode || is_strsplit || is_strscan ||
                 is_strsetop_n || is_index || is_straset || is_unpack1)
              ? cplan_poly_string_arm(c, id, name) : CP_STR_BUILTIN;
   s->pred = is_pred;
@@ -49687,7 +49692,7 @@ void poly_specials_n_splat(Compiler *c, const int *argv, PolySpecialsN *s, int *
     /* the builtin arms below read their argument temps one value each,
        but push and unshift, which spread the splat's temp themselves */
     s->index = s->fetch = s->include = s->intersect = s->arr_index = 0;
-    s->strdel = s->strpart = s->strsplit = s->pred = 0;
+    s->strdel = s->strpart = s->strsplit = s->strscan = s->pred = 0;
     s->strftime = s->cover = s->gcdlcm = s->pfirstn = 0;
   }
 }

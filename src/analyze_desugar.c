@@ -10626,6 +10626,10 @@ int desugar_reduce_proc_arg(Compiler *c) {
     nt_node_set_ref(nt, blocknode, "body", body);
     nt_node_set_ref(nt, id, "block", blocknode);
     /* (a method of the program's named inject yields what it likes, which the proc itself takes: emit_fwd_step_proc) */
+    if (iterp && arity == 1 && ext == TY_PROC) {
+      nt_node_set_int(nt, blocknode, "fwd_one", 1);
+      nt_node_set_int(nt, callnode, "fwd_call", 1);
+    }
     if (reduce && ext == TY_PROC) {
       nt_node_set_int(nt, blocknode, "fwd_step", 1);
       nt_node_set_int(nt, callnode, "fwd_call", 1);
@@ -31377,7 +31381,13 @@ static int recv_may_reach_program_method(Compiler *c, int call, TyKind rt, const
     if (own && g_infer_optimistic) return program_defines_method_named(c, name);
     const char *bn = builtin_class_of_type(rt);
     if (own) k = comp_core_class(c, core);
-    else if (!bn) return program_defines_method_named(c, name);
+    else if (!bn) {
+      if (!program_defines_method_named(c, name)) return 0;
+      /* (a String's iterator where the box holds none of the classes that define the name, as past `case v when String`:
+         the emission's own question) */
+      return g_infer_optimistic || rt != TY_POLY || !(fwd_str_listing_iter(name) || is_scan_name(name) || sp_streq(name, "split")) ||
+             cplan_builtin_reopened_defines(c, name) || !an_poly_str_block_builtin(c, call);
+    }
     else k = comp_builtin_class_named(c, bn);
   }
   if (k >= 0 && call_target(c, call, k, name, 0, NULL) >= 0) return 1;
@@ -32532,6 +32542,8 @@ static int fwd_build_and_attach_block(Compiler *c, NodeTable *nt, int id, int n0
   nt_node_set_ref(nt, blocknode, "body", body);
   if (anon) nt_pass_flag_set(nt, blocknode, NT_PF_FWD_YIELD);
   else nt_node_set_int(nt, blocknode, "fwd_made", 1);
+  /* (and a method of the program's may yield several to it: hoist_dispatch_blk_proc) */
+  if (arity == 1 && !wrap_pair && !rest_fwd && lam < 0) nt_node_set_int(nt, blocknode, "fwd_one", 1);
   /* (a boxed receiver's step may hold several values, which only the run time knows: `|v|` binds it whole, and the
      inner call spreads it where the receiver says so) */
   if (rt == TY_POLY && arity == 1 && !wrap_pair && enum_pair_spread_iter(name)) nt_node_set_int(nt, blocknode, "fwd_step", 1);
