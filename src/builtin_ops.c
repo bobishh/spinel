@@ -526,6 +526,9 @@ static const BuiltinOp bop_rows[] = {
   { BOP_KERNEL, "__mm_why_set", 1, 1, BF_NONE, TY_NIL, BOPE_TEMPLATE, "(sp_exc_mm_why = (int)($i0) | 4, 0)", 0, 0, BOPF_INTERNAL },
   { BOP_KERNEL, "__mm_why_enter", 0, 0, BF_NONE, TY_NIL, BOPE_TEMPLATE, "(sp_exc_mm_why = (sp_exc_mm_why & 4) ? (sp_exc_mm_why & 3) : 0, 0)", 0, 0, BOPF_INTERNAL },
   { BOP_KERNEL, "__mm_why_keep", 0, 0, BF_NONE, TY_NIL, BOPE_TEMPLATE, "(sp_exc_mm_why |= 4, 0)", 0, 0, BOPF_INTERNAL },
+  /* (a super's mark, 8 beside the 4: an undefined hook it reaches tells the super, and any other takes the reason) */
+  { BOP_KERNEL, "__mm_why_super", 0, 0, BF_NONE, TY_NIL, BOPE_TEMPLATE, "(sp_exc_mm_why |= 12, 0)", 0, 0, BOPF_INTERNAL },
+  { BOP_KERNEL, "__mm_why_undef", 0, 0, BF_NONE, TY_NIL, BOPE_TEMPLATE, "(sp_exc_mm_why = (sp_exc_mm_why & 12) == 12 ? 6 : sp_exc_mm_why, 0)", 0, 0, BOPF_INTERNAL },
   /* the one evaluation of a held Struct's keyword_init maker (desugar_class_value_record_builders) */
   { BOP_KERNEL, "__cvr_once", 1, 1, BF_NONE, TY_NIL, BOPE_TEMPLATE, "(sp_class_site_once($i0), 0)", 0, 0, BOPF_INTERNAL },
   { BOP_KERNEL, "__mm_why",     0, 0, BF_NONE, TY_INT, BOPE_TEMPLATE, "((sp_int)(sp_exc_mm_why & 3))", 0, 0, BOPF_INTERNAL },
@@ -1692,9 +1695,9 @@ static const BuiltinOp bop_rows[] = {
   { TY_FLOAT_RANGE, "exclude_end?", 0,   0, BF_ANY,  TY_BOOL,        BOPE_TEMPLATE, "({ sp_FloatRange _t$T = $r; (sp_bool)_t$T.excl; })", 0 },
   { TY_FLOAT_RANGE, "==",           1,   1, BF_ANY,  TY_BOOL,        BOPE_TEMPLATE, "({ sp_FloatRange _t$T = $r; sp_FloatRange _t$t = $e0; sp_frange_eq(_t$T, _t$t); })", BOP_K(TY_FLOAT_RANGE) },
   { TY_FLOAT_RANGE, "==",           1,   1, BF_ANY,  TY_BOOL,        BOPE_TEMPLATE, "((void)($e0), 0)", 0 },
-  { TY_FLOAT_RANGE, "eql?",         1,   1, BF_ANY,  TY_BOOL,        BOPE_TEMPLATE, "({ sp_FloatRange _t$T = $r; sp_FloatRange _t$t = $e0; sp_frange_eq(_t$T, _t$t); })", BOP_K(TY_FLOAT_RANGE) },
+  { TY_FLOAT_RANGE, "eql?",         1,   1, BF_ANY,  TY_BOOL,        BOPE_TEMPLATE, "({ sp_FloatRange _t$T = $r; sp_FloatRange _t$t = $e0; sp_frange_eql(_t$T, _t$t); })", BOP_K(TY_FLOAT_RANGE) },
   { TY_FLOAT_RANGE, "eql?",         1,   1, BF_ANY,  TY_BOOL,        BOPE_TEMPLATE, "({ sp_FloatRange _t$T = $r; sp_Range _t$t = $e0; sp_range_frange_eql(_t$t, _t$T); })", BOP_K(TY_RANGE) },
-  { TY_FLOAT_RANGE, "eql?",         1,   1, BF_ANY,  TY_BOOL,        BOPE_TEMPLATE, "({ sp_FloatRange _t$T = $r; sp_RbVal _a$T = $b0; _a$T.tag == SP_TAG_OBJ && _a$T.v.p && (_a$T.cls_id == SP_BUILTIN_FLOAT_RANGE ? sp_frange_eq(_t$T, *(sp_FloatRange *)_a$T.v.p) : _a$T.cls_id == SP_BUILTIN_RANGE && sp_range_frange_eql(*(sp_Range *)_a$T.v.p, _t$T)); })", BOP_K(TY_POLY) },
+  { TY_FLOAT_RANGE, "eql?",         1,   1, BF_ANY,  TY_BOOL,        BOPE_TEMPLATE, "({ sp_FloatRange _t$T = $r; sp_RbVal _a$T = $b0; _a$T.tag == SP_TAG_OBJ && _a$T.v.p && (_a$T.cls_id == SP_BUILTIN_FLOAT_RANGE ? sp_frange_eql(_t$T, *(sp_FloatRange *)_a$T.v.p) : _a$T.cls_id == SP_BUILTIN_RANGE && sp_range_frange_eql(*(sp_Range *)_a$T.v.p, _t$T)); })", BOP_K(TY_POLY) },
   { TY_FLOAT_RANGE, "eql?",         1,   1, BF_ANY,  TY_BOOL,        BOPE_TEMPLATE, "((void)($e0), 0)", 0 },
   { TY_FLOAT_RANGE, "to_s",         0,   0, BF_ANY,  TY_STRING,      BOPE_TEMPLATE, "({ sp_FloatRange _t$T = $r; sp_frange_inspect(_t$T); })", 0 },
   { TY_FLOAT_RANGE, "inspect",      0,   0, BF_ANY,  TY_STRING,      BOPE_TEMPLATE, "({ sp_FloatRange _t$T = $r; sp_frange_inspect(_t$T); })", 0 },

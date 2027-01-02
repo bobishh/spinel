@@ -304,6 +304,9 @@ static int a_scope_forwards_block_to_lowered(Compiler *c, int mi) {
       if (tmi < 0 || tmi == mi) continue;
       if (c->scopes[tmi].is_lowered_yield) { lifted = 1; break; }
       if (!c->scopes[tmi].blk_param) continue;
+      /* one that keeps its &block and splices nothing takes a proc too: a
+         `send(name, &b)` arm, which the forwarder is spliced around */
+      if (!c->scopes[tmi].yields && c->scopes[tmi].blk_param[0]) { lifted = 1; break; }
       int seen = 0;
       for (int i = 0; i < n && !seen; i++) seen = work[i] == tmi;
       if (seen) continue;
@@ -1666,7 +1669,7 @@ void mark_proc_captures(Compiler *c) {
       if (nt_is_lvar_write_kind(nt_kind(nt, q))) wl[nwl++] = q;
       int qp = is_proc_create(c, q);
       int qb = 0;
-      if (!qp && nt_kind(nt, q) == NK_CallNode) {
+      if (!qp && (nt_kind(nt, q) == NK_CallNode || nt_is_super_kind(nt_kind(nt, q)))) {
         int qblk = nt_ref(nt, q, "block");
         qb = qblk >= 0 && nt_kind(nt, qblk) == NK_BlockNode;
       }

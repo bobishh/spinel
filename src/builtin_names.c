@@ -218,7 +218,7 @@ static void bn_trait_init(void) {
     "__exc_class", "__rself_bound", "__cext_share_new_array", "__ie_bind", "__enum_chain", "__enum_chain_of", "__aseq_step",
     "__enum_pairs", "__enum_item",
     "__enum_count_int", "__enum_named", "__enum_sizeless", "__enum_each_answer",
-    "__class#aref?", "__class#aref", "__enum_as_call", "__enum#boxed");
+    "__class#aref?", "__class#aref", "__enum_as_call", "__enum#boxed", "__enum_sized");
   BN_ADD(BN_CLASS_ONLY_METHOD, "new", "allocate", "attached_object", "subclasses", "superclass");
   BN_ADD(BN_FRESH_ARRAY_BUILTIN_NAME,
     "map", "collect", "flat_map", "collect_concat", "filter_map", "select", "filter", "reject", "sort",
@@ -427,7 +427,7 @@ static void bn_trait_init(void) {
   BN_ADD(BN_P_IS_EACH_WALK, "each", "each_entry", "reverse_each");
   BN_ADD(BN_P_IS_ELEMENT_PICK, "first", "last", "sample");
   BN_ADD(BN_P_IS_ENUM_HELPER_NAME, "__enum_pairs", "__enum_count_int", "__enum_named", "__enum_sizeless", "__enum_each_answer",
-    "__enum_as_call");
+    "__enum_as_call", "__enum_sized");
   BN_ADD(BN_P_IS_EQUALITY_NAME, "equal?", "eql?", "==");
   BN_ADD(BN_P_IS_EXTREMA_FAMILY, "min", "max", "minmax");
   BN_ADD(BN_P_IS_FALLBACK_BLOCK_CALL, "fetch", "delete", "fetch_values");
@@ -1629,6 +1629,7 @@ int is_method_presence_query(const char *n) {
 const char *const class_ivar_accessor_fmt[4] = {
   "__spinel_civget_%s", "__spinel_civset_%s", "__spinel_civdef_%s", "__spinel_civhas_%s" };
 int is_class_ivar_accessor_name(const char *n) {
+  if (n && strncmp(n, "__spinel_civ_named_", 19) == 0) return 1;   /* (those that take the name: civ_ensure_named) */
   for (int k = 0; n && k < 4; k++) {
     size_t l = (size_t)(strchr(class_ivar_accessor_fmt[k], '%') - class_ivar_accessor_fmt[k]);
     if (strncmp(n, class_ivar_accessor_fmt[k], l) == 0) return 1;
@@ -3967,6 +3968,8 @@ static const LowerRow lower_rows[] = {
     "__enumw_sort_by", "builtins/enumerator" },
   { LR_ENUM_WALK, "zip", LR_RECV_SOME, NULL, NULL, NULL, 1, 1, LR_BLOCK_LITERAL | LR_BREAKS | LR_NO_SPLAT, 0, 0, 0,
     "__enumw_zip1", "builtins/enumerator" },
+  { LR_ENUM_WALK, "zip", LR_RECV_SOME, NULL, NULL, NULL, 2, -1, LR_BLOCK_LITERAL | LR_BREAKS | LR_PLAIN_ARGS, 0, 0, 0,
+    "__enumw_zips", "builtins/enumerator" },
   { LR_ENUM_WALK, "zip", LR_RECV_SOME, NULL, NULL, NULL, 0, 0, LR_BLOCK_LITERAL, 0, 0, 0,
     "__enumw_zip0", "builtins/enumerator" },
   { LR_ENUM_WALK, "zip", LR_RECV_SOME, NULL, NULL, NULL, 0, 0, LR_BLOCK_LITERAL, 0, 0, 0,
@@ -3982,6 +3985,10 @@ static const LowerRow lower_rows[] = {
     "__enumw_zip0_safe", "builtins/enumerator" },
   { LR_ZIP_SPLAT, "zip", LR_RECV_SOME, NULL, NULL, NULL, 1, -1, LR_BLOCK_LITERAL | LR_SPLATS | LR_BREAKS, 0, 0, 0,
     "__enumw_zip1", "builtins/enumerator" },
+  { LR_ZIP_SPLAT, "zip", LR_RECV_SOME, NULL, NULL, NULL, 1, -1, LR_BLOCK_LITERAL | LR_SPLATS | LR_BREAKS, 0, 0, 0,
+    "__enumw_zips", "builtins/enumerator" },
+  { LR_ZIP_SPLAT, "zip", LR_RECV_SOME, NULL, NULL, NULL, 1, -1, LR_BLOCK_LITERAL | LR_SPLATS | LR_BREAKS, 0, 0, 0,
+    "__enumw_zips_takes", "builtins/enumerator" },
   /* Enumerator.produce(size: n) / produce(init, size: n): a size not written as a literal is converted as
      CRuby does (nil, a callable and Float::INFINITY kept, any other to_int) */
   { LR_PRODUCE_SIZE, "produce", LR_RECV_CONST, "Enumerator", NULL, NULL, 1, 2, LR_KWHASH, 0, 0, 0,
@@ -4672,6 +4679,13 @@ int core_method_vis(const char *cls, const char *m, int inherit, const char **ow
     if (v) return v == CORE_VIS_UNDEF ? 0 : v;
   }
   return 0;
+}
+
+/* See compiler.h. */
+int core_enum_sub_own_vis(int i, const char *m) {
+  static const char *const subs[] = { "Enumerator::ArithmeticSequence", "Enumerator::Chain", "Enumerator::Product" };
+  int v = core_own_vis(subs[i], strlen(subs[i]), m, NULL);
+  return v == CORE_VIS_UNDEF ? -1 : v;
 }
 
 /* The SP_VIS_* of a core_method_vis bit (1 public, 2 protected, 4
