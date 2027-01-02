@@ -681,8 +681,7 @@ static void tramp_emit_bound_params(Compiler *c, Scope *tm, const ScopeAbi *tm_a
       ren_push(tm->pnames[k], "_a%d", j);
       if (pp && pp->is_cell) {
         char crn[32]; snprintf(crn, sizeof crn, "_a%d", j);
-        emit_inlined_local_decl(c, pp, crn, pb, 1);
-        buf_printf(pb, "  (*_cell_%s) = _a%d;\n", crn, j);
+        emit_pd_cell_alias_into(c, pp, crn, pb, 1);
       }
     }
   }
