@@ -1,4 +1,4 @@
-name: Spinel range, delete and dig gates on 6b632012a
+name: Spinel delete and dig gates on 41b3d2156
 on:
   push:
     branches: [gate-focused]
@@ -12,20 +12,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "6b632012a2505bee5ff5df4764b4229f7dff7db0"
+      BASE: "41b3d215687de194284d7202c13a4319a3a36564"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - branch: string-range-membership
-            head: "5981b061657288f941d3da683b564f38fd15600e"
-            tree: "32b3286b0bce702b8049093801bf9caba9616631"
           - branch: delete-frozen-array-miss
-            head: "e0f3974a34b006410779a19cc8b944387cc9e224"
-            tree: "2ce3329cda33376efe734a5a988c7f675f10a73d"
+            head: "91c1d3262742bc97524f6aeb5921d49b71624fce"
+            tree: "362836db332b2ee08d5835314dbbed9507cce8af"
           - branch: dig-through-struct-members
-            head: "86a1a265a0244b789416af17645ff6b538d620d6"
-            tree: "03d7a3052feccba2ed43e55681282b83aaa6b271"
+            head: "8397bcfc00856c5b94e4fd89e22172d0bf075074"
+            tree: "79841772fe073ef1ebfc0d57f818dab7c2018e9b"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
