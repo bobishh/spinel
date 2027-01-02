@@ -3112,7 +3112,12 @@ static const char *sp_file_extname_raw(const char *path) {SP_GC_ROOT_STR(path);
   size_t start = end;
   while (start > 0 && path[start - 1] != '/') start--;
   size_t e = start + sp_file_ext_at(path + start, end - start);
-  if (e == end) return sp_str_empty;
+  if (e == end) {
+    /* CRuby creates a binary String when there is no extension. */
+    char *empty = sp_str_alloc(0);
+    sp_str_mark_binary(empty);
+    return empty;
+  }
   size_t n = end - e;
   char *buf = sp_str_alloc(n);
   memcpy(buf, path + e, n);

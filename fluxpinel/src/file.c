@@ -586,6 +586,14 @@ static int fx_file_fn(const char *name, int argc, sp_RbVal *argv, sp_RbVal *out)
     *out = sp_box_int(0);
     return 1;
   }
+  /* CRuby converts the level before the path */
+  if (FX_IS("dirname") && argc == 2) {
+    sp_int level = sp_poly_arg_int_chk(argv[1]);
+    const char *path = fx_path_arg(argv[0]);
+    SP_GC_ROOT_STR(path);
+    *out = sp_box_str_new(sp_file_dirname_level(path, level));
+    return 1;
+  }
   if (FX_IS("basename") && argc == 2) {
     const char *path = fx_path_arg(argv[0]);
     SP_GC_ROOT_STR(path);
