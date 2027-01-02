@@ -21993,11 +21993,7 @@ sp_RbVal sp_poly_int_powmod(sp_RbVal v, sp_RbVal e, sp_RbVal m) {
   if (v.tag == SP_TAG_INT && e.tag == SP_TAG_INT && m.tag == SP_TAG_INT) return sp_box_int(sp_powmod(v.v.i, e.v.i, m.v.i));
   sp_Bigint *base = sp_poly_int_operand(v, "pow"); SP_GC_ROOT(base);
   sp_Bigint *mod = sp_poly_int_operand(m, "pow"); SP_GC_ROOT(mod);
-  if (sp_bigint_sign(mod) == 0) sp_raise_cls("ZeroDivisionError", "divided by 0");
-  if (e.tag == SP_TAG_BIGINT) return sp_box_bigint(sp_bigint_powmod_big(base, (sp_Bigint *)e.v.p, mod));
-  sp_int ei = sp_poly_to_i(e);
-  if (ei < 0) sp_raise_cls("RangeError", "Integer#pow() 1st argument cannot be negative when 2nd argument specified");
-  return sp_box_bigint(sp_bigint_powmod(base, ei, mod));
+  return sp_box_bigint(sp_bigint_powmod_arg(base, e, mod));
 }
 
 sp_RbVal sp_num_step_chk(sp_RbVal s, int block, int nil_raises) { s = sp_arr_res(s);

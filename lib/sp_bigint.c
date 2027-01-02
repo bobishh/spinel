@@ -458,6 +458,8 @@ static sp_Bigint *sp_bigint_powmod_core(sp_Bigint *base, intptr_t exp_i, sp_Bigi
   if (!mod) sp_raise_cls("TypeError", "Integer#pow() 2nd argument not allowed unless all arguments are integers");
   if (exp_b ? (sp_bigint_sign(exp_b) < 0) : (exp_i < 0))
     sp_raise_cls("RangeError", "Integer#pow() 1st argument cannot be negative when 2nd argument specified");
+  int exp_pos = exp_b ? (sp_bigint_sign(exp_b) > 0) : (exp_i > 0);
+  if (exp_pos && sp_bigint_sign(base) == 0) return base;
   if (zero_p(&mod->mpz) || uzero_p(&mod->mpz)) sp_bigint_raise_zerodiv("divided by 0");
   MPZ_CTX_INIT(&sp_dummy_mrb, ctx, pool);
   /* As mruby's mrb_bint_powm (1ee6d4619): reduce by |m|, with the base
@@ -479,7 +481,6 @@ static sp_Bigint *sp_bigint_powmod_core(sp_Bigint *base, intptr_t exp_i, sp_Bigi
   int mod_one = c.sz == 1 && c.p[0] == 1;
   mpz_mod(ctx, &b, &base->mpz, &c);
   if (b.sn < 0 && !uzero_p(&b)) mpz_add(ctx, &b, &b, &c);
-  int exp_pos = exp_b ? (sp_bigint_sign(exp_b) > 0) : (exp_i > 0);
   mpz_t r_t;
   mpz_init_set_int(ctx, &r_t, (!mod_one && !exp_pos) ? 1 : 0);
   if (!mod_one && exp_pos && !zero_p(&b) && !uzero_p(&b)) {
