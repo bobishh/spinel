@@ -8126,7 +8126,9 @@ static void lvws_resettle(Compiler *c) {
   }
 }
 int comp_lvw_first_sc(Compiler *c, int scope_idx, const char *name) {
-  if (c->lvws.built && c->lvws.nws) lvws_resettle(c);
+  /* (asked at every question, the compare of the last writes cost a large
+     program half its compile again: a new write is what a rebuild answered to) */
+  if (c->lvws.built && c->lvws.nws && c->lvws.version != c->nt->lvw_ver) lvws_resettle(c);
   if (!c->lvws.built || c->lvws.version != c->nt->lvw_ver || c->lvws.rewrites != c->nscope_rewrites) {
     if (!c->lvws.built || c->lvws.edit_ver != c->nt->lvw_edit_ver || c->lvws.rewrites != c->nscope_rewrites ||
         !lvw_extend_common(c, 1)) lvws_build(c);
