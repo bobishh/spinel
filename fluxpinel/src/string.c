@@ -518,7 +518,7 @@ static int fx_string_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv
     *out = L.ctl == FX_CTL_NONE ? r : sp_box_nil();
     return 1;
   }
-  if (blk) return 0;
+  if (blk && !FX_IS("slice!")) return 0;
   SP_GC_ROOT_RBVAL(r);
   if (fx_str_bang(r, name, argc, argv, out)) return 1;
   /* encode with an encoding or options: the table has encode with none */
@@ -803,6 +803,14 @@ static int fx_string_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv
   /* slice!(...): the part that [] answers, then that part removed */
   if (argc >= 1 && argc <= 2 && FX_IS("slice!")) {
     fx_str_mut(r, name);
+    /* Only the Regexp form takes a capture. Convert a numeric span once,
+       in order, before either reading or removing the characters. */
+    sp_RbVal span[2];
+    if (argc == 2 && !fx_is_regexp(argv[0])) {
+      span[0] = sp_box_int(sp_poly_arg_int_chk(argv[0]));
+      span[1] = sp_box_int(sp_poly_arg_int_chk(argv[1]));
+      argv = span;
+    }
     sp_RbVal part = fx_send(r, "[]", argc, argv);
     SP_GC_ROOT_RBVAL(part);
     if (part.tag != SP_TAG_NIL) {
