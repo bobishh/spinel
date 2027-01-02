@@ -1123,11 +1123,11 @@ static int nf_call(NF *f, int v) {
       return nf_ivar(f, cls, ivn);
     }
   }
-  /* on a boxed value: the ivar of each class that has the reader (an Array's or a Hash's call raises for
-     the nil itself, so its test is worth its time only beside a NilClass method; a String's raises too,
+  /* on a boxed value: the ivar of each class that has the reader (a Regexp's call answers for
+     the nil as for an empty pattern; an Array's or a Hash's call raises for the nil itself, so its test is worth its time only beside a NilClass method; a String's raises too,
      and beside one its slot would not hold nil's answer of another type) */
   TyKind vt = comp_ntype(c, v);
-  if (r >= 0 && rt == TY_POLY && an == 0 && (ty_is_object(vt) || (f->nil_methods && (ty_is_array(vt) || ty_is_hash(vt))))) {
+  if (r >= 0 && rt == TY_POLY && an == 0 && (ty_is_object(vt) || vt == TY_REGEX || (f->nil_methods && (ty_is_array(vt) || ty_is_hash(vt))))) {
     int why = nf_boxed_reader(f, nm);
     if (why != NFW_NONE) return why;
   }

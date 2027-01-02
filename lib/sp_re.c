@@ -2585,9 +2585,11 @@ sp_int sp_re_source_hash(void *pat) {
   size_t n = sp_re_source_len(pat), l = strlen(src);
   return (sp_int)sp_str_hash_n(src, n > l ? n : l, &hi);
 }
+sp_int sp_rbval_hash_key(sp_RbVal v);   /* lib/sp_poly_cold.c */
 /* Regexp#hash: the source AND the effective flags (/ab/ and /ab/i differ,
    /a/ and /a/n are eql? and hash alike). */
 sp_int sp_re_hash(void *pat) {
+  if (!pat) return sp_rbval_hash_key(sp_box_nil());   /* (a variable that holds nil) */
   sp_int h = sp_re_source_hash(pat);
   sp_int k = (sp_re_options(pat) & 7) |
              (sp_re_fixed_encoding_p(pat) ? 16 : 0) |

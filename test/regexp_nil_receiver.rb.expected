@@ -1,0 +1,43 @@
+["a", 0, [], true, #<MatchData "a">]
+"a"
+true
+"a"
+false
+{}
+#<Encoding:US-ASCII>
+nil
+"a"
+nil
+nil
+"b"
+true
+"a"
+["(?-mix:a)", "/a/", false, true, 0, true, false, "a", /a/, true]
+[1, 2, 3, 4, 5]
+NoMethodError: undefined method 'source' for nil
+NoMethodError: undefined method 'match?' for nil
+NoMethodError: undefined method 'match' for nil
+NoMethodError: undefined method 'casefold?' for nil
+NoMethodError: undefined method 'named_captures' for nil
+NoMethodError: undefined method 'encoding' for nil
+NoMethodError: undefined method 'timeout' for nil
+NoMethodError: undefined method 'match' for nil
+NoMethodError: undefined method '~' for nil
+NoMethodError: undefined method '~' for nil
+NoMethodError: undefined method 'source' for nil
+NoMethodError: undefined method 'match?' for nil
+NoMethodError: undefined method 'source' for nil
+["", "nil", true, false, nil, false, true, nil, nil, true]
+NoMethodError: undefined method 'source' for nil
+NoMethodError: undefined method 'match' for nil
+NoMethodError: undefined method 'source' for nil
+arg
+NoMethodError: undefined method 'match?' for nil
+NoMethodError: undefined method 'source' for nil
+"g"
+"h"
+NoMethodError: undefined method 'source' for nil
+"object NilClass"
+"kernel NilClass"
+"object Regexp"
+"kernel Regexp"
