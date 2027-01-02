@@ -7716,6 +7716,13 @@ static void transform_bang_splice(Compiler *c, int id, int late) {
   NodeTable *nt = (NodeTable *)c->nt;
   const char *nm = nt_str(nt, id, "name");
   int recv = nt_ref(nt, id, "receiver");
+  /* A fixed wrong arity cannot run the transform. Leave the original
+     call for dispatch to evaluate its arguments and distinguish a missing
+     bang method from a Hash's ArgumentError. */
+  int argc = 0;
+  const int *argv = nt_call_args(nt, id, &argc);
+  if (argc && !nt_argv_has(nt, argv, argc, NT_ARG_SPLAT | NT_ARG_KEYWORDS | NT_ARG_FORWARDING) &&
+      !bop_row_takes(BOP_ANY_HASH, nm, argc, 1)) return;
   int base0 = nt->count;
   /* `(a; h).transform_values!(&b)`: the statements before the last run
      once, ahead of the call, which takes the last as its receiver

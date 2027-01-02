@@ -1,0 +1,5 @@
+[:transform_values!, [7], nil, [:recv, :arg]]
+[:arity, [:recv, :arg]]
+[:transform_values!, [7], [3], [:recv, :arg]]
+nil
+[]
