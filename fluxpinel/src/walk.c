@@ -3918,7 +3918,11 @@ typedef struct {
   int want;
   int key_missing;  /* why is a missing key: NoMatchingPatternKeyError */
   const char *why;
+  sp_RbVal matchee, key;
 } FxPat;
+
+#define FX_PAT(p, details) FxPat p = { .want = (details), .matchee = sp_box_nil(), .key = sp_box_nil() }; \
+  SP_GC_ROOT(p.why); SP_GC_ROOT_RBVAL(p.matchee); SP_GC_ROOT_RBVAL(p.key)
 
 /* a ++ b ++ c, in one allocation. The arguments stay rooted across it, so
    a long inspect survives. */
@@ -4064,16 +4068,17 @@ static int fx_pat_hash(FxFrame *f, FxPat *p, const pm_hash_pattern_node_t *n, sp
   if (n->constant && !fx_pat_value(f, p, n->constant, v)) return 0;
   const pm_node_t *rest = n->rest;
   int named_rest = rest && PM_NODE_TYPE_P(rest, PM_ASSOC_SPLAT_NODE) && ((const pm_assoc_splat_node_t *)rest)->value;
+  int take_rest = named_rest || (rest && PM_NODE_TYPE_P(rest, PM_NO_KEYWORDS_PARAMETER_NODE));
   sp_RbVal d = v;
   SP_GC_ROOT_RBVAL(d);
   if (!fx_is_hash(v) || fx_bsub_has(v, "deconstruct_keys")) {
     if (!sp_poly_truthy(fx_respond_to(v, sp_box_sym(sp_sym_intern("deconstruct_keys")), sp_box_bool(0))))
       return fx_pat_fail_on(p, v, " does not respond to #deconstruct_keys");
-    /* the keys of the pattern, or nil for `**rest` and for no keys, as in
+    /* the keys of the pattern, or nil for `**rest`, `**nil` or no keys, as in
        CRuby: a Struct answers all its members for nil */
     sp_RbVal keys = sp_box_nil();
     SP_GC_ROOT_RBVAL(keys);
-    if (!named_rest && n->elements.size > 0) {
+    if (!take_rest && n->elements.size > 0) {
       sp_PolyArray *a = sp_PolyArray_new();
       keys = sp_box_poly_array(a);
       for (size_t i = 0; i < n->elements.size; i++) {
@@ -4089,9 +4094,8 @@ static int fx_pat_hash(FxFrame *f, FxPat *p, const pm_hash_pattern_node_t *n, sp
     if (sp_poly_truthy(fx_send(d, "empty?", 0, NULL))) return 1;
     return fx_pat_fail_on(p, d, " is not empty");
   }
-  sp_RbVal left = sp_box_nil();
-  SP_GC_ROOT_RBVAL(left);
-  if (rest) left = fx_send(d, "dup", 0, NULL);
+  if (take_rest) d = fx_send(d, "dup", 0, NULL);
+  /* Check every key before binding any of the values. */
   for (size_t i = 0; i < n->elements.size; i++) {
     const pm_assoc_node_t *a = (const pm_assoc_node_t *)n->elements.nodes[i];
     sp_RbVal k = fx_eval(f, a->key);
@@ -4100,17 +4104,22 @@ static int fx_pat_hash(FxFrame *f, FxPat *p, const pm_hash_pattern_node_t *n, sp
     if (!sp_poly_truthy(fx_send(d, "key?", 1, &k))) {
       if (!p->want) return 0;
       const char *s = sp_poly_inspect(k);
+      p->matchee = d;
+      p->key = k;
       return fx_pat_fail(p, fx_cat3("key not found: ", s, ""), 1);
     }
-    sp_RbVal e = fx_send(d, "[]", 1, &k);
-    if (!fx_pattern(f, p, a->value, e)) return 0;
-    if (rest) fx_send(left, "delete", 1, &k);
   }
-  if (named_rest) return fx_pattern(f, p, ((const pm_assoc_splat_node_t *)rest)->value, left);
-  if (rest && PM_NODE_TYPE_P(rest, PM_NO_KEYWORDS_PARAMETER_NODE) &&
-      !sp_poly_truthy(fx_send(left, "empty?", 0, NULL))) {
+  for (size_t i = 0; i < n->elements.size; i++) {
+    const pm_assoc_node_t *a = (const pm_assoc_node_t *)n->elements.nodes[i];
+    sp_RbVal k = fx_eval(f, a->key);
+    if (L.ctl != FX_CTL_NONE) return 0;
+    sp_RbVal e = fx_send(d, take_rest ? "delete" : "[]", 1, &k);
+    if (!fx_pattern(f, p, a->value, e)) return 0;
+  }
+  if (named_rest) return fx_pattern(f, p, ((const pm_assoc_splat_node_t *)rest)->value, d);
+  if (take_rest && !sp_poly_truthy(fx_send(d, "empty?", 0, NULL))) {
     if (!p->want) return 0;
-    const char *s = sp_poly_inspect(left);
+    const char *s = sp_poly_inspect(d);
     return fx_pat_fail(p, fx_cat3("rest of ", s, " is not empty"), 0);
   }
   return 1;
@@ -4164,6 +4173,10 @@ static __attribute__((noreturn)) void fx_pat_raise(FxPat *p, sp_RbVal subject) {
   const char *s = sp_poly_inspect(subject);
   SP_GC_ROOT(s);
   const char *msg = p->want && p->why ? fx_cat3(s, ": ", p->why) : s;
+  if (p->key_missing) {
+    sp_exc_stage_recv(p->matchee);
+    sp_exc_stage_key(p->key);
+  }
   sp_raise_cls(p->key_missing ? "NoMatchingPatternKeyError" : "NoMatchingPatternError", msg);
 }
 
@@ -4174,8 +4187,7 @@ static sp_RbVal fx_case_match(FxFrame *f, const pm_case_match_node_t *c) {
   sp_RbVal subject = fx_eval(f, c->predicate);
   if (L.ctl != FX_CTL_NONE) return sp_box_nil();
   SP_GC_ROOT_RBVAL(subject);
-  FxPat p = { c->conditions.size == 1 && !c->else_clause, 0, NULL };
-  SP_GC_ROOT(p.why);
+  FX_PAT(p, c->conditions.size == 1 && !c->else_clause);
   for (size_t i = 0; i < c->conditions.size; i++) {
     const pm_in_node_t *in = (const pm_in_node_t *)c->conditions.nodes[i];
     const pm_node_t *pat = in->pattern, *guard = NULL;
@@ -4206,8 +4218,7 @@ static sp_RbVal fx_match(FxFrame *f, const pm_node_t *value, const pm_node_t *pa
   sp_RbVal v = fx_eval(f, value);
   if (L.ctl != FX_CTL_NONE) return sp_box_nil();
   SP_GC_ROOT_RBVAL(v);
-  FxPat p = { required, 0, NULL };
-  SP_GC_ROOT(p.why);
+  FX_PAT(p, required);
   int hit = fx_pattern(f, &p, pat, v);
   if (L.ctl != FX_CTL_NONE) return sp_box_nil();
   if (required) {
