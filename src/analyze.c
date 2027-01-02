@@ -25027,8 +25027,11 @@ static int kwb_optional_split(Compiler *c, int call, const char *const *row, con
       if ((i < 0 && sn) || !var) continue;
       char an_[40];
       snprintf(an_, sizeof an_, "__kwoa%d_%d", nt->count, i + 1);
-      int v = nt_clone_subtree(nt, spl ? args[i] : x);
+      int v = nt_clone_subtree(nt, spl ? args[i] : x), boxed = sc && !spl && x < c->node_cap && infer_type(c, x) == TY_POLY;
       st[ns++] = kwb_lv(nt, sc, an_, spl ? ast_array(nt, &v, 1) : v);
+      /* (a box stays one: its type is the local's now, not a round later; no sc ahead of the scopes, and a node
+         just made, past the analysis's arrays, has no type to ask for yet) */
+      if (boxed) lv_set_type(scope_local(sc, an_), TY_POLY);
       if (i < 0) nt_node_set_ref(nt, call, "receiver", kwb_lv(nt, sc, an_, -1));
       else if (spl) {
         int sp = nt_new_node(nt, "SplatNode");
