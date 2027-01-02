@@ -5072,11 +5072,14 @@ static int emit_wrapper_bind_boxed(Compiler *c, const BopCtx *x, Buf *b, int obj
    has no bind (CRuby's NoMethodError); else the method it holds, told by its function among those the program's
    captures take (cplan_held_methods), binds obj as a typed `bind` of that capture does (emit_method_bind_target:
    obj checked against its owner, the Method's call ABI stamped), one that takes a block by its proc form. A
-   Method whose function is none of them raises NotImplementedError. 0, emitting nothing, for a receiver that is
-   not boxed. */
+   Method whose function is none of them raises NotImplementedError. A typed receiver no capture is named for (the
+   arms of an `if`) binds the same way, as bind_call's does; 0, emitting nothing, for any other. */
 static int emit_bind_held(Compiler *c, int id, int recv, const int *argv, int argc, Buf *b) {
-  if (recv < 0 || argc != 1 || repr_of(c, recv).kind != RK_BOXED || nt_kind(c->nt, argv[0]) == NK_SplatNode ||
-      an_user_defines_method(c, "bind")) return 0;
+  if (recv < 0 || argc != 1 || nt_kind(c->nt, argv[0]) == NK_SplatNode) return 0;
+  if (repr_of(c, recv).kind == RK_BOXED) {
+    if (an_user_defines_method(c, "bind")) return 0;
+  }
+  else if (repr_of(c, recv).as_ty != TY_METHOD || cplan_method_call(c, id).mi >= 0) return 0;
   int n;
   const CplanHeldMethod *targets = cplan_held_methods(c, &n);
   if (!n) return 0;
@@ -5113,7 +5116,7 @@ static int emit_bind_held(Compiler *c, int id, int recv, const int *argv, int ar
 /* The arm of a held bind_call whose UnboundMethod _t<tu> is builtin wrapper mi's: the wrapper bound to obj, boxed in
    _t<to>, then called with the rest, its boxed answer to _t<tr>. 0, emitting nothing, where the wrapper has no such bind. */
 int emit_bind_call_wrapper(Compiler *c, int id, int recv, int mi, int capture, int tu, int to, int tr, const int *argv, int argc, Buf *b) {
-  if (repr_of(c, id).kind != RK_BOXED || repr_of(c, recv).kind != RK_BOXED) return 0;
+  if (repr_of(c, id).kind != RK_BOXED || (repr_of(c, recv).kind != RK_BOXED && repr_of(c, recv).as_ty != TY_METHOD)) return 0;
   size_t start = b->len;
   int tb = ++g_tmp, src = ++g_tmp;
   BopCtx x = {0}; x.id = id; x.recv = recv;
