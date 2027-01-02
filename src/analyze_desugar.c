@@ -45629,12 +45629,51 @@ static int sg_struct_behind(Compiler *c, const char *nm) {
   }
   return any && (struct_own_method(nm) || builtin_owns_instance_method("Enumerable", nm)) ? SG_GUARD_STRUCT : 0;
 }
+/* Is nm a name of Enumerable's that answers an Enumerator without a block, and does the program call it so, or hand it
+   over as a Symbol? The Enumerator a def's own super answers calls the def again, and a second super at its head would
+   take that call's place. */
+static int sg_called_for_enumerator(Compiler *c, const char *nm) {
+  const NodeTable *nt = c->nt;
+  static const char *const names[] = { "map", "collect", "flat_map", "collect_concat", "select", "filter", "filter_map", "reject",
+    "group_by", "partition", "min_by", "max_by", "minmax_by", "sort_by", "each_with_index", "each_entry", "reverse_each",
+    "each_slice", "each_cons", "each_with_object", "find_all", "take_while", "drop_while", "chunk", "cycle", "uniq", NULL };
+  if (!str_in(nm, names)) return 0;
+  for (int id = an_calls_named_first(c, nm); id >= 0; id = an_calls_named_next(id))
+    if (nt_ref(nt, id, "block") < 0) return 1;
+  int ns = 0;
+  const int *syms = nt_nodes_of_kind(nt, NK_SymbolNode, &ns);
+  for (int i = 0; i < ns; i++) {
+    const char *v = nt_str(nt, syms[i], "value");
+    if (v && sp_streq(v, nm)) return 1;
+  }
+  return 0;
+}
+/* ...or may def d, whose count of arguments varies (an optional one, a rest), stand over Enumerable's, which some class
+   of the program includes (SG_GUARD_ENUM)? One of a fixed count has its copy behind it (sg_put_own_behinds). */
+static int sg_enum_behind(Compiler *c, int d) {
+  const NodeTable *nt = c->nt;
+  const char *nm = nt_str(nt, d, "name");
+  int ps = nt_ref(nt, d, "parameters"), n = 0;
+  /* (a super with these arguments has no form for the three: the def keeps the NoMethodError a dup's call raises) */
+  static const char *const none[] = { "find", "find_index", "lazy", NULL };
+  if (ps < 0 || !nm || str_in(nm, none) || !builtin_owns_instance_method("Enumerable", nm)) return 0;
+  nt_arr(nt, ps, "optionals", &n);
+  if (!n && nt_ref(nt, ps, "rest") < 0) return 0;
+  if ((nt_subtree_has_kind(nt, d, NK_SuperNode) || nt_subtree_has_kind(nt, d, NK_ForwardingSuperNode)) && sg_called_for_enumerator(c, nm)) return 0;
+  for (int id = an_calls_named_first(c, "include"); id >= 0; id = an_calls_named_next(id)) {
+    int an = 0;
+    const int *av = nt_call_args(nt, id, &an);
+    for (int i = 0; i < an; i++)
+      if (nt_is_const_ref_kind(nt_kind(nt, av[i])) && sp_streq(nt_str(nt, av[i], "name"), "Enumerable")) return SG_GUARD_ENUM;
+  }
+  return 0;
+}
 /* Guards def d, a method of the object rv reads, where a method behind it needs that. */
 static int sg_guard_def(Compiler *c, int d, int rv, SgClassDefs *defs, int n0) {
   int blk = 0, kernel = sg_kernel_behind(nt_str(c->nt, d, "name"));
   int why = (sg_params_differ(c, d, rv, defs, n0, &blk) ? SG_GUARD_PARAMS : 0) | (kernel ? SG_GUARD_KERNEL : 0) |
-            sg_struct_behind(c, nt_str(c->nt, d, "name"));
-  return why && sg_guard_params(c, d, blk || kernel == 2, why);
+            sg_struct_behind(c, nt_str(c->nt, d, "name")) | sg_enum_behind(c, d);
+  return why && sg_guard_params(c, d, blk || kernel == 2 || (why & SG_GUARD_ENUM), why);
 }
 /* Each def of an object's own that takes other parameters than the class's method of the name, or that stands over one
    of Kernel's or Struct's, tests at its head whether it has run (sg_guard_params). Where the class's takes the same, its function

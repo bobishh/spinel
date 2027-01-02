@@ -18200,7 +18200,7 @@ int sg_body_guards(Compiler *c, const Scope *s) {
     if (w) m[n - 1] = 0;
     rec = call_attr_target(c, -1, up, m, (w ? CT_ATTR | CT_WRITER : CT_ATTR) | CT_SHARED, NULL) != 0;
   }
-  return why & (SG_GUARD_KERNEL | (rec ? SG_GUARD_STRUCT : 0));
+  return why & (SG_GUARD_KERNEL | (rec ? SG_GUARD_STRUCT : 0) | (comp_enum_reaches(c, up) > 0 ? SG_GUARD_ENUM : 0));
 }
 void emit_sg_not_yet(Compiler *c, const Scope *s, const char *self, Buf *b) {
   if (s->is_proc_form && s->pf_source > 0 && s->pf_source <= c->nscopes) s = &c->scopes[s->pf_source - 1];
