@@ -762,6 +762,30 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
     return 1;
   }
   if (FX_IS("combination") && fx_is_array(r)) return fx_array_combination(r, argc, argv, blk, out);
+  /* A String or Symbol range rejects binary search before yielding. */
+  if (argc == 0 && FX_IS("bsearch") && r.tag == SP_TAG_OBJ && r.cls_id == SP_BUILTIN_STR_RANGE) {
+    sp_StrRange g = sp_poly_srange_recv(r, name);
+    sp_raise_cls("TypeError", g.first ? "can't do binary search for String" : "can't do binary search for NilClass");
+  }
+  /* The interpreter yields to the block. Use the runtime's Integer Range
+     probes, whose order the block observes. The prelude handles wider ends. */
+  if (argc == 0 && FX_IS("bsearch") && fx_is_range(r)) {
+    sp_Range g = *(const sp_Range *)r.v.p;
+    if (g.fe) return 0;
+    sp_IntBsearch search = sp_int_bsearch_new(g);
+    while (sp_int_bsearch_more(&search)) {
+      sp_int mid = sp_int_bsearch_mid(&search);
+      y = fx_y1(blk, sp_box_int(mid));
+      FX_STOP();
+      int smaller, sat;
+      if (sp_poly_is_user_obj(y) && fx_is_a(y, fx_builtin("Numeric"))) y = sp_box_int(fx_cmp(y, sp_box_int(0)));
+      int done = sp_bsearch_answer(y, &smaller, &sat);
+      if (done || sat) v = sp_box_int(mid);
+      if (done || !(smaller ? sp_int_bsearch_down(&search, mid) : sp_int_bsearch_up(&search, mid))) break;
+    }
+    *out = v;
+    return 1;
+  }
   if (!fx_seq_open(r, &s)) return 0;
   FX_SEQ_ROOT(s);
   if ((FX_IS("bsearch") || FX_IS("bsearch_index")) && fx_is_array(r)) {
