@@ -1468,6 +1468,17 @@ static int fx_block_unused(sp_RbVal recv, const char *name, int argc) {
 static sp_RbVal fx_index_end(sp_RbVal v);
 static int fx_builtin_call_1(sp_RbVal recv, const char *name, int argc, sp_RbVal *argv, const FxBlock *blk,
                                sp_RbVal *out) {
+  /* These operators have hand-written paths that only match a valid
+     count. Reject an invalid count before falling through to method_missing
+     or converting an operand. String#count takes several patterns. */
+  if (argc != 1 && !strcmp(name, "<<") && (fx_is_integer(recv) || fx_is_string(recv) || fx_is_array(recv)))
+    fx_arity_error(argc, 1, 0, 0);
+  if (argc > 1 && !strcmp(name, "count") && (fx_is_array(recv) || fx_is_hash(recv)))
+    fx_arity_error(argc, 0, 1, 0);
+  /* Only Integer#inspect takes a radix. The String and Symbol wrappers
+     accept a variadic argument list but do not consume it. */
+  if (argc && !strcmp(name, "inspect") && (fx_is_string(recv) || recv.tag == SP_TAG_SYM))
+    fx_arity_error(argc, 0, 0, 0);
   if ((argc == 1 || argc == 2) && fx_is_fx_object(argv[0]) && fx_takes_to_int(recv, name)) {
     sp_RbVal conv[2] = { sp_box_int(sp_poly_arg_int_chk(argv[0])), argc == 2 ? argv[1] : sp_box_nil() };
     return fx_builtin_call_2(recv, name, argc, conv, blk, out);
