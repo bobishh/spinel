@@ -16027,11 +16027,15 @@ static int rnm_kind(const char *nm) {
 static int rnm_aliases_giver(const char *old) {
   return !old || rnm_kind(old) != RNM_NONE || is_send_family(old);
 }
-static const NodeTable *rnm_nt; static unsigned rnm_ver; static int rnm_count = -1, rnm_ans;
+static int rnm_non_module(Compiler *c, int node) {
+  return nt_is_simple_literal_kind(nt_kind(c->nt, node)) ||
+         (!cls_fact_may_be_builtin_class(c, node) && !cls_fact_may_hold_builtin(c, node, CORE_MODULE));
+}
+static const NodeTable *rnm_nt; static unsigned rnm_ver, rnm_cls_gen; static int rnm_count = -1, rnm_ans;
 static const char **rnm_named; static int rnm_nnamed, rnm_cnamed;
 static void rnm_scan(Compiler *c) {
   const NodeTable *nt = c->nt;
-  if (rnm_nt == nt && rnm_count == nt->count && rnm_ver == nt->version) return;
+  if (rnm_nt == nt && rnm_count == nt->count && rnm_ver == nt->version && rnm_cls_gen == c->cls_pool_gen) return;
   int ans = 0;
   rnm_nnamed = 0;
   for (int pass = 0; pass < 2; pass++)
@@ -16077,6 +16081,10 @@ static void rnm_scan(Compiler *c) {
         continue;
       }
       int rv = nt_ref(nt, id, "receiver"), blk = nt_ref(nt, id, "block");
+      /* Array#prepend and String#prepend do not change method lookup.
+         Module#prepend needs a module receiver and module arguments. */
+      if (sp_streq(nm, "prepend") && rv >= 0 &&
+          (rnm_non_module(c, rv) || (an == 1 && nt_kind(nt, av[0]) != NK_SplatNode && rnm_non_module(c, av[0])))) continue;
       if ((rv >= 0 && nt_kind(nt, rv) != NK_SelfNode) || (blk >= 0 && nt_kind(nt, blk) == NK_BlockArgumentNode)) { ans = 1; break; }
       for (int q = 0; q < an && !ans; q++)
         if (nt_kind(nt, av[q]) == NK_SplatNode || nt_kind(nt, av[q]) == NK_BlockArgumentNode) ans = 1;
@@ -16094,7 +16102,7 @@ static void rnm_scan(Compiler *c) {
       if (ans) break;
       if (sp_streq(nm, "alias_method") && rnm_aliases_giver(an_literal_name(nt, av[1]))) { ans = 1; break; }
     }
-  rnm_nt = nt; rnm_count = nt->count; rnm_ver = nt->version; rnm_ans = ans;
+  rnm_nt = nt; rnm_count = nt->count; rnm_ver = nt->version; rnm_cls_gen = c->cls_pool_gen; rnm_ans = ans;
 }
 /* a class-side method of the name (`def self.chars = KEEP`): a class or
    module the boxed receiver holds answers with it */
