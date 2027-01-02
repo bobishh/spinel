@@ -1,4 +1,4 @@
-name: Spinel dig gate on 41b3d2156
+name: Spinel runtime and compiler gate on c5560bb62
 on:
   push:
     branches: [gate-focused]
@@ -12,14 +12,62 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BASE: "41b3d215687de194284d7202c13a4319a3a36564"
+      BASE: "c5560bb6200590e98626a3e2543c6a8ba6d6c7bd"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - branch: dig-through-struct-members
-            head: "9b6f527e2c18bce594e7845ee8fec0bdea51874f"
-            tree: "7a0a9c7933fc20439aed754c27b5ec4a1b77f290"
+          - branch: logical-optional-bigint
+            head: "443ada5a7d260f26e671ee5930c5df129487f0b6"
+            tree: "96799f73f8219919b8efdd30d09a1560892f7238"
+          - branch: array-store-beside-prepend
+            head: "e6a6419050413e70e1e3e578ed8688557d3745f9"
+            tree: "57f7cd9614bfcdc900226f1c0e8d3d988284a3ab"
+          - branch: each-to-h-pair-order
+            head: "31a8c1a4e2cc5f4f2f71c2f699c3bef14492057d"
+            tree: "22eb3bbb8762de0c57b79d4910e1ea682a59c882"
+          - branch: transform-wrong-receiver
+            head: "fe5bda65cd1b848e2fde25b7f7521b32ddae5376"
+            tree: "d8e185ea002c9c76235de3ccba9595a2ad84fd24"
+          - branch: transform-values-bang-arity
+            head: "3221586d9d19167bb98b0fd4001d920cb376ef01"
+            tree: "1af5086fa0036f961f8cc825ed09833b52969d31"
+          - branch: safe-transform-keys-mapping
+            head: "acbfab93a035da4280c23ff8304649f3f870a70d"
+            tree: "d36994ddd8db6aa47de29f7573c110190376bfd0"
+          - branch: boxed-index-yield
+            head: "de50f2ae650137479e544991a1de643aa619a4cb"
+            tree: "1a249c9a585bf9bb9ec8755c024d38976322d4c6"
+          - branch: rationalize-exact-bounds
+            head: "39ef302426d7ae9c1414fe919c7e9f05f534ce44"
+            tree: "69dd49c87ffe968bf60bcf80b99b7120d0ab279a"
+          - branch: integer-truncate-large
+            head: "a10f816c3f3451d037df08a5211877c450360d62"
+            tree: "00777dce6436838a1f6d3d6fbae343299c8d187c"
+          - branch: integer-pow-zero-base
+            head: "71ae50484fec77943f358408af89952f0d7d0c9f"
+            tree: "01169ce92086aac057225958f771c7fb0336797f"
+          - branch: float-remainder-modulo
+            head: "eddf776d28aaaf5501b6df5dcf7c5b082a8d7fb7"
+            tree: "e32df03165a1729efdbe18ab77ce247dc171f388"
+          - branch: file-path-roots
+            head: "2d870e2d7724e37ba2cccb93b378400409197d74"
+            tree: "6a1bb0cc3c52c0c8c212a4b020732e95ddc9eeb1"
+          - branch: file-join-separators
+            head: "807f7e6704aa06a5c5f8f00bcf16dc65fc16a59f"
+            tree: "ef1f2f6bf74159ae1faae9f2cd6c65b5dd209609"
+          - branch: file-dirname-level
+            head: "6fb98de15fed80451b4e4f84c3ca3376d2b3fb38"
+            tree: "de8c3ee5b9aae8656d725665c8325a1adaffe2eb"
+          - branch: strscan-named-after-miss
+            head: "1af1f9f1e792f27486e410a6287adc3c58a108e6"
+            tree: "ad551d34b65ce74be64279bbfb19e02c12823d33"
+          - branch: join-number-encoding
+            head: "8189e8e63ca8a61c670aec0eef2d5c67002bb59f"
+            tree: "67abcdb35af3fc221a1a92ed433ceb470120bdf9"
+          - branch: hash-count-pairs
+            head: "4129d8dbb5340640a4722c80a3d6f3ee4b0c8afa"
+            tree: "b07249ee0dfb0b1d240609a595f674cdff7230b1"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
