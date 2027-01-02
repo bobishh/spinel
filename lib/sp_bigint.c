@@ -545,12 +545,20 @@ int sp_bigint_cmp(sp_Bigint *a, sp_Bigint *b) {
   return mpz_cmp(&a->mpz, &b->mpz);
 }
 
-/* Integer#round/#floor/#ceil with a negative precision on a Bignum: round to
+intptr_t sp_bigint_bit_length(sp_Bigint *b);
+
+/* Integer#round/#floor/#ceil/#truncate with a negative precision on a Bignum: round to
    the nearest 10^(-ndigits). mode 0=round(half up, away from zero via floored
-   division), 1=floor, 2=ceil. ndigits >= 0 returns self (already integral).
+   division), 1=floor, 2=ceil, 3=truncate. ndigits >= 0 returns self.
    (#2303) */
 sp_Bigint *sp_bigint_round_prec(sp_Bigint *b, int64_t ndigits, int mode) {
   if (ndigits >= 0) return b;
+  /* CRuby adds one unit to the floored quotient for every negative
+     Bignum, even when the remainder is zero. Smaller values boxed as
+     Bignums still follow the Fixnum rule (see sp_int_truncate). */
+  int advance = mode == 3 && b && sp_bigint_sign(b) < 0 &&
+                sp_bigint_bit_length(b) > 62;  /* past CRuby's Fixnum */
+  if (mode == 3) mode = b && sp_bigint_sign(b) < 0 ? 2 : 1;
   if (ndigits == INT64_MIN) {
     int sn = b ? sp_bigint_sign(b) : 0;
     if (mode == 0 || (mode == 1 && sn >= 0) || (mode == 2 && sn <= 0))
@@ -578,7 +586,7 @@ sp_Bigint *sp_bigint_round_prec(sp_Bigint *b, int64_t ndigits, int mode) {
   mpz_mdivmod(ctx, &q, &rem, &b->mpz, &base);
   int round_up = 0;
   if (mode == 2) {
-    round_up = !zero_p(&rem);
+    round_up = advance || !zero_p(&rem);
   } else if (mode == 0) {
     mpz_add(ctx, &rem, &rem, &rem); /* 2 * rem */
     int c = mpz_cmp(&rem, &base);

@@ -1044,7 +1044,15 @@ void sp_int_round_check_ndigits(sp_int nd) {
 sp_int sp_int_round(sp_int v,sp_int nd){sp_int_round_check_ndigits(nd);if(nd>=0)return v;sp_int p=-nd;if(p>=SP_INT_POW10_LIMIT)return 0;sp_int f=sp_ipow10(p);sp_int q=v/f,r=v%f,half=f/2;if(v>=0){if(r>=half&&q<INTPTR_MAX/f)return(q+1)*f;return q*f;}if(-r>=half&&q>INTPTR_MIN/f)return(q-1)*f;return q*f;}
 sp_int sp_int_ceil(sp_int v,sp_int nd){if(nd>=0)return v;sp_int p=-nd;if(p>=SP_INT_POW10_LIMIT)return 0;sp_int f=sp_ipow10(p);sp_int q=v/f,r=v%f;if(r!=0&&v>0&&q<INTPTR_MAX/f)return(q+1)*f;return q*f;}
 sp_int sp_int_floor(sp_int v,sp_int nd){if(nd>=0)return v;sp_int p=-nd;if(p>=SP_INT_POW10_LIMIT)return 0;sp_int f=sp_ipow10(p);sp_int q=v/f,r=v%f;if(r!=0&&v<0&&q>INTPTR_MIN/f)return(q-1)*f;return q*f;}
-sp_int sp_int_truncate(sp_int v,sp_int nd){if(nd>=0)return v;sp_int p=-nd;if(p>=SP_INT_POW10_LIMIT)return 0;sp_int f=sp_ipow10(p);return(v/f)*f;}
+sp_int sp_int_truncate(sp_int v, sp_int nd) {
+  if (nd >= 0) return v;
+  if (nd <= -SP_INT_POW10_LIMIT) return 0;
+  sp_int f = sp_ipow10(-nd);
+  /* CRuby takes the next multiple for a negative Bignum, even on an
+     exact multiple. Its Fixnum ends at -2**62, on any sp_int width. */
+  if ((int64_t)v < -((int64_t)1 << 62)) v++;
+  return (v / f) * f;
+}
 /* String#oct: prefix auto-detection (0x=hex, 0b=bin, 0o/0=oct, else
    base-8). Matches CRuby. */
 /* String#oct: lenient Integer(str, 8)-style parse. Skips leading whitespace,

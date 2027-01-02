@@ -13110,13 +13110,9 @@ sp_RbVal sp_poly_prec_n(sp_RbVal v, sp_int n, int op) {
      be a Bignum (-1.floor(-19) is -10**19) */
   if (v.tag == SP_TAG_INT) return sp_int_round_digits_v(op == SP_PREC_FLOOR ? 'f' : op == SP_PREC_CEIL ? 'c' : 't', v.v.i, n);
   if (v.tag == SP_TAG_BIGINT) {
-    /* the typed Bignum path's helper: 1 floor, 2 ceil, and truncate is the
-       one of the two toward zero */
     sp_int_round_check_ndigits(n);
     if (n >= 0 || !v.v.p) return v;
-    sp_Bigint *b = (sp_Bigint *)v.v.p;
-    int md = op == SP_PREC_FLOOR ? 1 : op == SP_PREC_CEIL ? 2 : (sp_bigint_sign(b) < 0 ? 2 : 1);
-    return sp_box_bigint(sp_bigint_round_prec(b, n, md));
+    return sp_box_bigint(sp_bigint_round_prec((sp_Bigint *)v.v.p, n, op));
   }
   if (sp_poly_is_rational(v)) {
     sp_Rational r = sp_poly_as_rational(v);
@@ -20598,7 +20594,10 @@ static sp_RbVal sp_int_round_digits_m(int op, sp_int v, sp_int nd, int mode) {
   sp_Bigint *kb = sp_bigint_new_int(k); SP_GC_ROOT(kb);
   return sp_box_bigint(sp_bigint_mul(kb, pw));
 }
-sp_RbVal sp_int_round_digits_v(int op, sp_int v, sp_int nd) { return sp_int_round_digits_m(op, v, nd, 1); }
+sp_RbVal sp_int_round_digits_v(int op, sp_int v, sp_int nd) {
+  if (op == 't') return sp_box_int(sp_int_truncate(v, nd));
+  return sp_int_round_digits_m(op, v, nd, 1);
+}
 sp_RbVal sp_int_round_half(sp_int v, sp_int nd, int mode) { return sp_int_round_digits_m('r', v, nd, mode); }
 
 void sp_poly_frozen_delete_scan(sp_PolyArray *a, sp_RbVal v, void *owner, sp_int cls) {
@@ -29147,7 +29146,8 @@ sp_RbVal sp_float_round_digits_v(int op, sp_float x, sp_int nd, int md) {
       sp_int g = sp_ipow10(p - 1), d = v / g;
       if (v % g == 0 && (d % 10 == 5 || d % 10 == -5) && (md == 2 || (d / 10) % 2 == 0)) op = 't';
     }
-    return sp_int_round_digits_v(op, v, nd);
+    /* Float#truncate always keeps an exact multiple. */
+    return sp_int_round_digits_m(op, v, nd, 1);
   }
   /* past the word the Float is already integral: round its Bignum (1 floor,
      2 ceil, 0 half away from zero; truncate is the one toward zero) */

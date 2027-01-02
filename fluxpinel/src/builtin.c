@@ -300,7 +300,6 @@ static sp_RbVal fx_bigint_prec(sp_Bigint *b, sp_int n, int op) {
   sp_int_round_check_ndigits(n);
   if (n >= 0) return sp_box_bigint(b);
   int neg = sp_bigint_sign(b) < 0;
-  if (op == SP_PREC_TRUNC) op = neg ? SP_PREC_CEIL : SP_PREC_FLOOR;
   if (op == SP_PREC_ROUND && neg) {
     sp_Bigint *a = sp_bigint_round_prec(sp_bigint_abs_v(b), n, SP_PREC_ROUND);
     SP_GC_ROOT(a);
