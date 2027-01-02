@@ -1269,7 +1269,7 @@ static int fx_int_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
 
 /* String#each_char: one String per character. String#each_grapheme_cluster:
    one per match of \X (re.c). */
-static int fx_str_iter(sp_RbVal r, const char *name, int argc, const FxBlock *blk, sp_RbVal *out) {
+static int fx_str_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, const FxBlock *blk, sp_RbVal *out) {
   if (!fx_is_string(r) || !blk) return 0;
   if (FX_IS("each_byte")) {
     if (argc) fx_arity_error(argc, 0, 0, 0);
@@ -1283,12 +1283,14 @@ static int fx_str_iter(sp_RbVal r, const char *name, int argc, const FxBlock *bl
     *out = r;
     return 1;
   }
-  if (argc) return 0;
+  if (argc && !FX_IS("scrub") && !FX_IS("scrub!")) return 0;
   if (!FX_IS("each_char") && !FX_IS("each_grapheme_cluster") && !FX_IS("scrub") && !FX_IS("scrub!")) return 0;
   SP_GC_ROOT_RBVAL(r);
   /* The interpreter supplies the block and handles control transfers.
      Use the compiled walk's replacement and mutation checks. */
   if (name[0] == 's') {
+    if (argc > 1) fx_arity_error(argc, 0, 1, 0);
+    if (argc && !sp_poly_nil_p(argv[0])) sp_raise_cls("ArgumentError", "both of block and replacement given");
     const char *s = FX_IS("scrub!") ? fx_str_mut(r, name) : sp_poly_recv_s(r, name);
     SP_GC_ROOT_STR(s);
     sp_String *owner = sp_poly_recv_strbuf(r, name);
@@ -2839,7 +2841,7 @@ static int fx_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, const
     return 0;
   }
   return fx_seq_iter(r, name, argc, argv, blk, out) || fx_int_iter(r, name, argc, argv, blk, out) ||
-         fx_str_iter(r, name, argc, blk, out);
+         fx_str_iter(r, name, argc, argv, blk, out);
 }
 
 /* ---- Proc ---- */

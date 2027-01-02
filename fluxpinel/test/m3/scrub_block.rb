@@ -14,3 +14,14 @@ begin
 rescue ArgumentError => e
   p e.class
 end
+
+# nil leaves the block in charge of replacement. Any other argument conflicts.
+s = "a\xff".dup
+p s.scrub(nil) { "!" }
+p s.scrub(nil)
+begin
+  s.scrub!("?") { raise "unused block" }
+rescue ArgumentError => e
+  p e.message, s.bytes
+end
+p s.scrub!(nil) { "!" }, s
