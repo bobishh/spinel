@@ -907,7 +907,7 @@ int emit_call_exception_arms(Compiler *c, int id, Buf *b, const NodeTable *nt, c
     buf_printf(b, "); sp_exc_backtrace(_t%d); })", t);
     return 1;
   }
-  if (mk == EXCM_SET_BACKTRACE && argc == 1 && rr.exc &&
+  if (mk == EXCM_SET_BACKTRACE && argc == 1 && rr.exc && !(rt == TY_EXCEPTION && exc_user_method_name(c, id, name, argc)) &&
       !cplan_has_method(c, id, ty_object_class(rt), name, 0)) {
     int t = ++g_tmp;
     buf_printf(b, "({ sp_Exception *_t%d = (sp_Exception *)((void*)(", t); emit_expr(c, recv, b);

@@ -3581,7 +3581,7 @@ int cplan_exc_missing_name(Compiler *c, const char *name) {
 int exc_user_method_name(Compiler *c, int id, const char *name, int argc) {
   if (!name) return 0;
   if (exc_own_eq_call(c, id, name, argc) || exc_own_object_call(c, id, name)) return 1;
-  if (is_exception_full_message(name))
+  if (is_exception_full_message(name) || sp_streq(name, "exception") || sp_streq(name, "set_backtrace"))
     return !(id >= 0 && cplan_builtin_call(c, id)) && exc_subclass_defines(c, name);
   if (exc_surface_name(name))
     return exc_state_reader(c, id, name, argc) &&
@@ -4990,14 +4990,14 @@ static int cplan_object_self_path(Compiler *c, int cls, int behind, const char *
          object_public_method_name(uname) && (!object_self_call_unanswered(uname) || (behind && is_method_ref_name(uname))) &&
          !comp_chain_core_answers(c, cls, uname) && (!is_send_family(uname) || behind);
 }
-/* Is cls a subclass of Array, Hash, String or Struct whose super of uname reaches Kernel's or BasicObject's method
+/* Is cls a subclass of Array, Hash, String, Struct or an exception class whose super of uname reaches Kernel's or BasicObject's method
    that a call on self answers? (Not clone, which a Struct's subclasses cannot all share one result of; nor equal?,
    which the view of self as the builtin's value answers wrong, nor a String's object_id, new at each view.) */
 static int cplan_builtin_sub_object_path(Compiler *c, int cls, const char *uname, const char *bowner) {
   int slot = builtin_core_class_slot(bowner), ary = comp_ary_root(c, cls) >= 0;
   if (sp_streq(uname, "clone") || (ary && sp_streq(uname, "equal?"))) return 0;
   if (ary && is_object_id_name(uname) && sp_streq(core_class_name(comp_arysub_builtin(c, cls)), "String")) return 0;
-  return (slot == CORE_KERNEL || slot == CORE_BASIC_OBJECT) && (ary || c->classes[cls].is_struct) &&
+  return (slot == CORE_KERNEL || slot == CORE_BASIC_OBJECT) && (ary || c->classes[cls].is_struct || class_is_exc_subclass(c, cls)) &&
          object_public_method_name(uname) && !object_self_call_unanswered(uname) && !comp_chain_core_answers(c, cls, uname) &&
          !is_send_family(uname);
 }
@@ -5031,8 +5031,8 @@ static int array_enum_super_same(const char *name) {
 /* Is name a method of Exception's own that a call on self answers on an instance of a program's exception class?
    (message and to_s are BSUP_EXC_TEXT's; backtrace_locations is a package's, which the load lowers a written call to) */
 static int exc_self_call_method(const char *name) {
-  static const char *const names[] = { "==", "backtrace", "cause", "detailed_message",
-                                       "full_message", "inspect", NULL };
+  static const char *const names[] = { "==", "backtrace", "cause", "detailed_message", "exception",
+                                       "full_message", "inspect", "set_backtrace", NULL };
   for (int k = 0; names[k]; k++) if (sp_streq(name, names[k])) return 1;
   return 0;
 }
