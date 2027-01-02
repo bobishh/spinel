@@ -36304,6 +36304,12 @@ int cplan_nil(Compiler *c, int id) {
   /* (and see cplan_nil_ivar_tested) */
   NodeKind rk = nt_kind(nt, r);
   int ivar_tested = rk == NK_InstanceVariableReadNode && cplan_nil_ivar_tested(c, id, r, rt, nm);
+  /* A Regexp's calls answer for NULL as for an empty pattern, with no fault to tell the nil by, and one costs more than
+     the test: any that may be nil is tested, in an ivar or a class variable too. (A constant is boxed when the program
+     gives it nil: one the fact does not follow is none.) A method of Object or Kernel is nil's too. */
+  int re_why = rt == TY_REGEX && (root_guard_marked(c, nm) || !cplan_object_method_named(c, nm)) ? nil_fact_why(c, r) : NFW_NONE;
+  int regexp = re_why != NFW_GUARDED && re_why != NFW_NONE && !(re_why == NFW_OPAQUE && nt_is_const_ref_kind(rk));
+  ivar_tested |= regexp;
   /* (an == on an object, which the program gives NilClass too: nil's is asked of an ivar that holds nil) */
   if (rk == NK_InstanceVariableReadNode && ty_is_object(rt) && sp_streq(nm, "==") &&
       cplan_core_method(c, id, CORE_NILCLASS, nm) >= 0) ivar_tested = 1;
@@ -36311,7 +36317,7 @@ int cplan_nil(Compiler *c, int id) {
      nil passed on would be lost, and nothing else writes the slot. So is a global nothing has written yet, below, and
      the local a method_missing split holds it in) */
   int op_write = ty_is_object(rt) && nt_int(nt, id, "op_write", 0);
-  if (((rk == NK_InstanceVariableReadNode && !conv && !ivar_tested) || rk == NK_ClassVariableReadNode) && !op_write) return CN_NONE;
+  if (((rk == NK_InstanceVariableReadNode && !conv && !ivar_tested) || (rk == NK_ClassVariableReadNode && !regexp)) && !op_write) return CN_NONE;
   /* a local or a global is tested in its slot, where a mutator writes
      back: a slot that holds the pointer, or a shared String's handle; one
      held another way (a box a read unboxes) is left as it is */

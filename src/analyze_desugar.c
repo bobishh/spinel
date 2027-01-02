@@ -26088,6 +26088,7 @@ int desugar_lastline_frame_local(Compiler *c) {
       nt_node_set_arr(nt, args, "arguments", ar, 1);
       with = fwd_new_node_like(nt, g, "CallNode");
       nt_node_set_str(nt, with, "name", "=~");
+      if (!nt_str(nt, with, "written_name")) nt_node_set_str(nt, with, "written_name", "~");   /* nil has =~ and no ~ (cplan_call_name) */
       nt_node_set_ref(nt, with, "receiver", nt_ref(nt, g, "receiver"));
       nt_node_set_ref(nt, with, "arguments", args);
       nt_node_set_ref(nt, with, "block", -1);
