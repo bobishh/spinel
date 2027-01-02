@@ -1,0 +1,60 @@
+3
+3
+3
+5
+"protected method 'three' called for an instance of T"
+"protected method 'three' called for an instance of S"
+"protected method 'three' called for an instance of U"
+"protected method 'three' called for an instance of S"
+"protected method 'three' called for an instance of T"
+"protected method 'three' called for an instance of U"
+"protected method 'four' called for an instance of S"
+"protected method 'four' called for an instance of T"
+"protected method 'three' called for an instance of T"
+"protected method 'three' called for an instance of T"
+"protected method 'three' called for an instance of S"
+3
+3
+3
+5
+3
+"protected method 'three' called for an instance of S"
+3
+"protected method 'three' called for an instance of S"
+3
+3
+"protected method 'four' called for an instance of S"
+"protected method 'four' called for an instance of T"
+3
+3
+"protected method 'three' called for an instance of S"
+"protected method 'three' called for an instance of T"
+3
+3
+"protected method 'three' called for an instance of T"
+"protected method 'three' called for an instance of T"
+"protected method 'three' called for an instance of S"
+"protected method 'three' called for an instance of U"
+"protected method 'three' called for an instance of S"
+"protected method 'three' called for an instance of T"
+"protected method 'three' called for an instance of U"
+"protected method 'four' called for an instance of S"
+"protected method 'four' called for an instance of T"
+"protected method 'three' called for an instance of T"
+"protected method 'three' called for an instance of T"
+"protected method 'three' called for an instance of S"
+3
+3
+3
+5
+3
+"protected method 'three' called for an instance of S"
+3
+"protected method 'three' called for an instance of S"
+3
+3
+"protected method 'four' called for an instance of S"
+"protected method 'four' called for an instance of T"
+3
+3
+"protected method 'three' called for an instance of S"
