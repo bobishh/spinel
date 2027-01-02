@@ -29721,15 +29721,35 @@ void sp_process_setrlimit(sp_RbVal res, sp_RbVal cur, sp_RbVal max) {
   sp_process_setrlimit_ids(sp_process_rlimit_resource(res, sp_process_rlimit_name(res)), c, m);
 }
 
-void sp_file_join_flat(sp_RbVal v, sp_StrArray *parts, int depth) { v = sp_arr_res(v);
-  if (v.tag == SP_TAG_OBJ && sp_poly_is_array_kind(v.cls_id)) {
-    /* an Array nested past any sane depth is one that contains itself */
-    if (depth >= 64) sp_raise_cls("ArgumentError", "recursive array");
-    sp_int n = sp_poly_length(v);
-    for (sp_int i = 0; i < n; i++) sp_file_join_flat(sp_poly_arr_get(v, i), parts, depth + 1);
-    return;
+/* Join each nested array before applying the outer separator rule. Hold
+   snapshots so a later #to_path cannot mutate an earlier component. */
+static const char *sp_file_join_group(sp_RbVal *vals, sp_RbVal array, sp_int n, int depth) {
+  if (depth > 64) sp_raise_cls("ArgumentError", "recursive array");
+  SP_GC_ROOT_RBVAL(array);
+  sp_StrArray *parts = sp_StrArray_new();
+  SP_GC_ROOT(parts);
+  for (sp_int i = 0; i < n; i++) {
+    sp_RbVal v = sp_arr_res(vals ? vals[i] : sp_poly_arr_get(array, i));
+    SP_GC_ROOT_RBVAL(v);
+    if (v.tag == SP_TAG_OBJ && sp_poly_is_array_kind(v.cls_id)) {
+      const char *nested = sp_file_join_group(NULL, v, sp_poly_length(v), depth + 1);
+      sp_StrArray_push_e(parts, sp_String_new_shared(nested));
+    } else {
+      const char *part = sp_poly_arg_path(v);
+      if (sp_rbval_is_string(v)) sp_file_join_check(part);
+      else sp_file_path_check(part);
+      sp_StrArray_push_e(parts, sp_file_path_snapshot(part));
+    }
   }
-  sp_StrArray_push_e(parts, sp_file_path_snapshot(sp_poly_arg_path(v)));
+  const char **bs = (const char **)sp_pl_alloc(sizeof(const char *) * (size_t)(n + 1));
+  if (!bs) sp_oom_die();
+  for (sp_int i = 0; i < n; i++) bs[i] = SP_SEB(parts->data[i]);
+  const char *joined = sp_file_join(bs, (int)n);
+  sp_pl_free(bs);
+  return joined;
+}
+const char *sp_file_join_vals(sp_RbVal *vals, int n) {
+  return sp_file_join_group(vals, sp_box_nil(), n, 0);
 }
 
 SP_COLD int sp_kernel_fork_pid(void) {

@@ -13071,20 +13071,9 @@ static SP_O0_INLINE sp_String *sp_file_path_snapshot(const char *bytes) {
       ? sp_String_new_shared(bytes) : sp_String_new_unfrozen(bytes);
 }
 sp_int sp_file_delete_splat(sp_RbVal args);
-/* Arrays flatten recursively (#2786); non-Arrays use the path protocol. */
-void sp_file_join_flat(sp_RbVal v, sp_StrArray *parts, int depth);
-static SP_O0_INLINE const char *sp_file_join_vals(sp_RbVal *vals, int n) {
-  sp_StrArray *parts = sp_StrArray_new();
-  SP_GC_ROOT(parts);
-  for (int i = 0; i < n; i++) sp_file_join_flat(vals[i], parts, 0);
-  /* the join reads bytes: a row of them, while `parts` still holds the handles */
-  const char **bs = (const char **)sp_pl_alloc(sizeof(const char *) * (size_t)(parts->len + 1));
-  if (!bs) sp_oom_die();
-  for (sp_int i = 0; i < parts->len; i++) bs[i] = SP_SEB(parts->data[i]);
-  const char *joined = sp_file_join(bs, (int)parts->len);
-  sp_pl_free(bs);
-  return joined;
-}
+/* Nested arrays contribute one joined component. */
+void sp_file_join_check(const char *part);
+const char *sp_file_join_vals(sp_RbVal *vals, int n);
 /* Issue #892: File.dirname / File.extname / Dir.pwd. */
 const char *sp_file_dirname(const char *path);
 const char *sp_file_dirname_level(const char *path, sp_int level);

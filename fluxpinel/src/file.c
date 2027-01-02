@@ -75,22 +75,6 @@ static sp_PolyArray *fx_path_args(int argc, sp_RbVal *argv) {
   }
   return paths;
 }
-/* The parts of File.join in one Array, each String in a nested Array too: one with a NUL raises. */
-static void fx_join_parts(sp_RbVal v, sp_PolyArray *parts, int depth) {
-  v = sp_arr_res(v);
-  SP_GC_ROOT_RBVAL(v);
-  if (fx_is_array(v)) {
-    if (depth >= 64) sp_raise_cls("ArgumentError", "recursive array");
-    for (sp_int i = 0; i < sp_poly_length(v); i++) fx_join_parts(sp_poly_arr_get(v, i), parts, depth + 1);
-    return;
-  }
-  if (fx_is_string(v) && memchr(sp_rbval_string_bytes(v), 0, sp_str_byte_len(sp_rbval_string_bytes(v))))
-    sp_raise_cls("ArgumentError", "string contains null byte");
-  const char *part = fx_is_string(v) ? sp_str_dup(sp_rbval_string_bytes(v)) : fx_path_arg(v);
-  SP_GC_ROOT_STR(part);
-  sp_PolyArray_push(parts, sp_box_str_new(part));
-}
-
 /* The stat of an argument that CRuby takes by its descriptor when it is an open IO, or an object with to_io, and by its
    path otherwise. Answers 0 for a file that is not there. */
 static int fx_file_stat_of(sp_RbVal v, struct stat *st) {
@@ -292,10 +276,7 @@ static int fx_read_kwargs_bin(sp_RbVal kwargs) {
 
 static int fx_file_fn(const char *name, int argc, sp_RbVal *argv, sp_RbVal *out) {
   if (FX_IS("join")) {
-    sp_PolyArray *parts = sp_PolyArray_new();
-    SP_GC_ROOT(parts);
-    for (int i = 0; i < argc; i++) fx_join_parts(argv[i], parts, 0);
-    *out = sp_box_str_new(sp_file_join_vals(parts->data, (int)parts->len));
+    *out = sp_box_str_new(sp_file_join_vals(argv, argc));
     return 1;
   }
   /* File.readlines(path[, sep[, limit]], chomp:, mode:, encoding:, ...): the

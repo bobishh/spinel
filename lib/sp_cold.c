@@ -1498,18 +1498,21 @@ sp_StrArray *sp_dir_glob(const char *pattern) { return sp_dir_glob_base(pattern,
 
 /* ---- File.read/size/mtime/join/readlines + Math.lgamma (cold) ---- */
 
+void sp_file_join_check(const char *part) {
+  sp_file_path_nil(part);
+  if (memchr(part, 0, sp_str_byte_len(part))) sp_raise_cls("ArgumentError", "string contains null byte");
+}
 const char *sp_file_join(const char **parts, int n) {
   int bytes = 0;
   for (int i = 0; i < n; i++) bytes |= sp_path_is_bytes(parts[i]);
-  /* CRuby boundary rule (#2785): exactly one separator joins adjacent
-     components -- when the accumulated path already ends with '/', the next
-     component's leading '/'s are dropped; otherwise one is inserted. */
+  /* A leading separator on the right replaces all trailing separators on
+     the left. Otherwise retain those on the left, inserting one if needed. */
   /* The parts are read in full before the result is allocated: a part may
      be a String nothing else holds -- a #to_path's fresh answer -- and the
      allocation can collect it. */
   size_t total = 0;
   for (int i = 0; i < n; i++) {
-    sp_file_path_nil(parts[i]);
+    sp_file_join_check(parts[i]);
     size_t pl = strlen(parts[i]);
     if (pl >= SIZE_MAX - total) sp_oom_die();
     total += pl + 1;
@@ -1522,8 +1525,8 @@ const char *sp_file_join(const char **parts, int n) {
   for (int i = 0; i < n; i++) {
     const char *p = parts[i] ? parts[i] : "";
     if (i > 0) {
-      if (off > 0 && tmp[off - 1] == '/') { while (*p == '/') p++; }
-      else if (*p != '/') tmp[off++] = '/';
+      if (*p == '/') { while (off && tmp[off - 1] == '/') off--; }
+      else if (!off || tmp[off - 1] != '/') tmp[off++] = '/';
     }
     size_t l = strlen(p);
     memcpy(tmp + off, p, l); off += l;

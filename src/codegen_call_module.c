@@ -1024,7 +1024,7 @@ static int emit_file_class_arms(Compiler *c, int id, Buf *b, const NodeTable *nt
       for (int k = 0; k < argc; k++) {
         Repr jr = repr_of(c, argv[k]);
         TyKind jt = jr.as_ty;
-        if (ty_is_array(jt) || jt == TY_POLY_ARRAY || jr.kind == RK_BOXED ||
+        if (jt != TY_STRING || jr.kind == RK_BOXED ||   /* the runtime converts anything else */
             nt_kind(c->nt, argv[k]) == NK_SplatNode) has_dyn = 1;
       }
       emit_file_join_args(c, argv, argc, has_dyn, b);
