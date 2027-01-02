@@ -289,11 +289,46 @@ static void fx_array_mut(sp_RbVal r) {
   if (sp_poly_array_frozen(r)) sp_raise_frozen_array_at(r.v.p, r.cls_id);
 }
 
-/* Replaces the elements of a mutable Array with those of src. */
-static void fx_array_replace(sp_RbVal r, sp_PolyArray *src) {
-  sp_PolyArray *a = (sp_PolyArray *)r.v.p;
-  a->len = 0;
-  for (sp_int i = 0; i < src->len; i++) sp_PolyArray_push(a, src->data[i]);
+/* An unfinished predicate leaves its element and the unread tail in place
+   behind the kept prefix, including on a break or a raise. */
+static void fx_filter_finish(sp_RbVal r, sp_int read, sp_int kept) {
+  if (read == kept) return;
+  fx_array_mut(r);
+  for (; read < sp_poly_arr_len(r); read++, kept++)
+    sp_poly_arr_live_set(r, kept, sp_poly_arr_get(r, read));
+  sp_poly_arr_live_truncate(r, kept);
+}
+
+static sp_RbVal fx_array_filter(sp_RbVal r, const FxBlock *blk, int select, int bang) {
+  volatile sp_int read = 0, kept = 0;
+  const int depth = fx_fs()->depth;
+  FX_TRY_PUSH();
+  if (setjmp(sp_exc_stack[sp_exc_top - 1]) == 0) {
+    for (; read < sp_poly_arr_len(r); read++) {
+      sp_RbVal v = sp_poly_arr_get(r, read);
+      SP_GC_ROOT_RBVAL(v);
+      sp_RbVal test = fx_y1(blk, v);
+      if (L.ctl != FX_CTL_NONE) break;
+      if (sp_poly_truthy(test) != select) continue;
+      if (kept != read) {
+        fx_array_mut(r);
+        sp_poly_arr_live_set(r, kept, v);
+      }
+      kept++;
+    }
+    sp_exc_top--;
+  } else {
+    FX_TRY_LANDED(depth);
+    fx_filter_finish(r, read, kept);
+    if (sp_unwind_kind != SP_UNWIND_NONE) sp_unwind_resume();
+    fx_reraise(fx_caught());
+  }
+  /* A FrozenError from here replaces the break or the throw of the block. */
+  const FxCtl ctl = L.ctl;
+  L.ctl = FX_CTL_NONE;
+  fx_filter_finish(r, read, kept);
+  L.ctl = ctl;
+  return bang && read == kept ? sp_box_nil() : r;
 }
 
 /* ---- the methods ---- */
@@ -1096,11 +1131,7 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
     *out = r;
     return 1;
   }
-  /* the mutators of an Array. The block can freeze the receiver, so each
-     change of it checks again. map! stores element by element, as CRuby
-     does. The others write once, at the end, and only when an element goes:
-     a poly Array takes the elements itself; a typed one (`str.chars`) takes
-     them through the write-back of the runtime. */
+  /* The block can freeze the receiver, so each change checks again. */
   int mmap = FX_IS("map!") || FX_IS("collect!");
   int msel = FX_IS("select!") || FX_IS("filter!") || FX_IS("keep_if");
   int mrej = FX_IS("reject!") || FX_IS("delete_if");
@@ -1117,22 +1148,8 @@ static int fx_seq_iter(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, c
       *out = r;
       return 1;
     }
-    acc = sp_PolyArray_new();
-    sp_int before = sp_poly_length(r), gone = 0;
-    while (fx_seq_next(&s, &v)) {
-      y = fx_y1(blk, v);
-      FX_STOP();
-      if (sp_poly_truthy(y) != msel) { gone++; continue; }
-      if (gone) fx_array_mut(r);   /* CRuby moves the element down here */
-      sp_PolyArray_push(acc, v);
-    }
-    if (gone) {
-      fx_array_mut(r);
-      if (r.cls_id == SP_BUILTIN_POLY_ARRAY) fx_array_replace(r, acc);
-      else sp_poly_arr_writeback(r, acc);
-    }
-    int bang = name[strlen(name) - 1] == '!';
-    *out = bang && acc->len == before ? sp_box_nil() : r;
+    *out = fx_array_filter(r, blk, msel, name[strlen(name) - 1] == '!');
+    FX_STOP();
     return 1;
   }
   return 0;
