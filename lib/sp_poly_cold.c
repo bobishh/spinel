@@ -11094,10 +11094,32 @@ sp_int sp_poly_count_val(sp_RbVal v, sp_RbVal x) { v = sp_arr_res(v);
     for (sp_int i = 0; i < ((sp_PolyArray *)v.v.p)->len; i++) if (sp_poly_rb_equal(((sp_PolyArray *)v.v.p)->data[i], x)) cnt++;
     return cnt;
   }
-  /* A Hash counts its [key, value] pairs, a Range its members and an
-     Enumerator its values (sp_enum_items_from), as the typed receivers do;
-     each answered 0 before. */
-  if (sp_poly_is_hash_kind(v.cls_id) || v.cls_id == SP_BUILTIN_RANGE ||
+  /* A Hash counts its [key, value] pairs. An == can run Ruby, so each value is
+     read when its pair is compared, and a new key raises as it does in each. */
+  if (sp_poly_is_hash_kind(v.cls_id)) {
+    if (!v.v.p) return 0;
+    SP_GC_ROOT_RBVAL(v); SP_GC_ROOT_RBVAL(x);
+    sp_RbVal item = sp_box_nil();
+    SP_GC_ROOT_RBVAL(item);
+    int SP_CLEANUP(sp_hash_iter_leave) mark = sp_poly_recur_push(SP_POLY_RECUR_HASH_ITER, v.v.p, NULL);
+    sp_hash_cursor cur = {0};
+    SP_GC_ROOT(cur.hashes);
+    sp_PolyArray *ks = sp_hash_snapshot_begin(v, &cur);
+    SP_GC_ROOT(ks);
+    sp_int cnt = 0;
+    for (sp_int i = 0; i < sp_PolyArray_length(ks); i++) {
+      if (!sp_hash_snapshot_value(v, &cur, ks->data[i], &item)) continue;
+      sp_PolyArray *pair = sp_PolyArray_new();
+      SP_GC_ROOT(pair);
+      sp_PolyArray_push(pair, ks->data[i]);
+      sp_PolyArray_push(pair, item);
+      if (sp_poly_rb_equal(sp_box_poly_array(pair), x)) cnt++;
+    }
+    return cnt;
+  }
+  /* A Range counts its members and an Enumerator its values
+     (sp_enum_items_from), as the typed receivers do; each answered 0 before. */
+  if (v.cls_id == SP_BUILTIN_RANGE ||
       v.cls_id == SP_BUILTIN_STR_RANGE || v.cls_id == SP_BUILTIN_OBJ_RANGE || v.cls_id == SP_BUILTIN_ENUMERATOR) {
     SP_GC_ROOT_RBVAL(x);
     sp_PolyArray *items = sp_enum_items_from(v);
