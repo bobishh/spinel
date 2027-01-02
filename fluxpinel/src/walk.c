@@ -1385,6 +1385,15 @@ static void fx_native_block_bind(sp_Proc *p, sp_RbVal self, int lambda) {
   else sp_ie_bind(p, self);
 }
 
+/* A jump whose destination has gone away still carries its value. */
+static SP_NORETURN void fx_escaped_jump(FxCtl kind, sp_RbVal value) {
+  SP_GC_ROOT_RBVAL(value);
+  int ret = kind == FX_CTL_RETURN;
+  sp_exc_stage_key(sp_box_sym(sp_sym_intern(ret ? "return" : "break")));
+  sp_exc_stage_val(value);
+  sp_raise_cls("LocalJumpError", ret ? "unexpected return" : "break from proc-closure");
+}
+
 /* Calls a block with the arguments. A next ends the block call; a break
    ends the call that passed the block; a return ends the method that
    holds the block, or the lambda. strict is set for Proc#call. self
@@ -1460,7 +1469,7 @@ static sp_RbVal fx_yield_run(const FxBlock *b, int argc, sp_RbVal *argv, int str
        a block that a Proc keeps can run after its call has returned */
     if (!b->site || !live || b->fs != fx_fs() || b->fs->tr[b->depth].call != b->call) {
       L.ctl = FX_CTL_NONE;
-      sp_raise_cls("LocalJumpError", "break from proc-closure");
+      fx_escaped_jump(FX_CTL_BREAK, L.ctl_val);
     }
     L.ctl = FX_CTL_BREAK_BLOCK;
     L.ctl_target = b->site;
@@ -1756,7 +1765,7 @@ static sp_RbVal fx_proc_fn_call(FxProc *p, int argc, sp_RbVal *argv, int kw, sp_
   sp_RbVal r = self ? fx_yield_instance(&p->b, self, mod, argc, argv, blk) : fx_yield_xb(&p->b, argc, argv, blk);
   *ctl = L.ctl;
   L.ctl = FX_CTL_NONE;
-  return r;
+  return *ctl == FX_CTL_NONE ? r : L.ctl_val;
 }
 
 /* The fn of each Proc of Fluxpinel (cap is the Proc). The runtime and
@@ -1830,8 +1839,7 @@ static sp_int fx_proc_fn(void *cap, sp_int argc, sp_int *args) {
   SP_GC_ROOT_RBVAL(r);
   FxCtl ctl = FX_CTL_NONE;
   FX_HOOKED(r = fx_proc_fn_call(p, n, argv, kw, none, blk, bound ? &iself : NULL, mod, &ctl));
-  if (ctl == FX_CTL_RETURN) sp_raise_cls("LocalJumpError", "unexpected return");
-  if (ctl != FX_CTL_NONE) sp_raise_cls("LocalJumpError", "break from proc-closure");
+  if (ctl != FX_CTL_NONE) fx_escaped_jump(ctl, r);
   sp_proc_ret_set(r);
   return 0;
 }
@@ -4255,7 +4263,7 @@ static sp_RbVal fx_jump(FxFrame *f, FxCtl kind, const pm_arguments_node_t *args)
     if (t->heap) {
       if (!fx_env_live(t)) {
         L.ctl = FX_CTL_NONE;
-        sp_raise_cls("LocalJumpError", "unexpected return");
+        fx_escaped_jump(kind, v);
       }
       t = ((FxEnv *)t)->stack;
     }

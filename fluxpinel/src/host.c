@@ -500,7 +500,7 @@ static sp_int fx_extm_block_fn(void *cap, sp_int argc, sp_int *args) {
   sp_RbVal r = sp_box_nil();
   FxCtl ctl = FX_CTL_NONE;
   FX_LOCKED(r = fx_extm_block_yield(xb, live, n, argv, bound ? &self : NULL, mod, &ctl));
-  if (ctl == FX_CTL_RETURN && !live) sp_raise_cls("LocalJumpError", "unexpected return");
+  if (ctl == FX_CTL_RETURN && !live) fx_escaped_jump(ctl, r);
   /* the runtime raises LocalJumpError (break from proc-closure) for a
      scope that is not live */
   if (ctl != FX_CTL_NONE) sp_brk_throw(xb->scope, r);
@@ -705,8 +705,7 @@ static void fx_api_jump(const FxApiJump *j) {
     land->target = j->target;
     sp_brk_throw(serial, j->val);
   }
-  if (j->ctl == FX_CTL_RETURN) sp_raise_cls("LocalJumpError", "unexpected return");
-  sp_raise_cls("LocalJumpError", "break from proc-closure");
+  fx_escaped_jump(j->ctl, j->val);
 }
 
 /* A read of $LOAD_PATH by compiled code: the list of the runtime, up to what

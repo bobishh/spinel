@@ -246,9 +246,8 @@ static void fx_fiber_body(sp_Fiber *f) {
   FxCtl ctl = L.ctl;
   L.ctl = FX_CTL_NONE;
   if (d->kind == FX_FIB_THREAD) fx_lock_set_depth(0);
-  if (ctl == FX_CTL_BREAK || ctl == FX_CTL_BREAK_BLOCK)
-    sp_raise_cls("LocalJumpError", "break from proc-closure");
-  if (ctl == FX_CTL_RETURN) sp_raise_cls("LocalJumpError", "unexpected return");
+  if (ctl == FX_CTL_BREAK || ctl == FX_CTL_BREAK_BLOCK || ctl == FX_CTL_RETURN)
+    fx_escaped_jump(ctl, L.ctl_val);
   sp_gc_wb(f);
   f->yielded_value = v;
 }
