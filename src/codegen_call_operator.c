@@ -874,8 +874,9 @@ static int emit_int_bit_arms(Compiler *c, int id, const NodeTable *nt, const cha
        the only one there is: the raw C shift below has none, and `x << 9`
        wrapped to 0 past 2^55 (and past 2^23 on a 32-bit sp_int) in a mode
        whose contract is to raise. A literal `>>` cannot overflow and keeps
-       the raw shift; a count outside the word joins the helper either way. */
-    if (is_shift && lit_shift && (litc < 0 || litc >= 64 || bo->is_shl)) {
+       the raw shift; a count outside the word, which may be one of 32 bits, joins
+       the helper either way. */
+    if (is_shift && lit_shift && (litc < 0 || litc >= 32 || bo->is_shl)) {
       buf_printf(b, "sp_int_%s(", bo->fn);
       emit_int_bit_recv(c, recv, rt, rcv_conv, name, b);
       buf_printf(b, ", %lldLL)", litc);
