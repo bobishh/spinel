@@ -25670,6 +25670,15 @@ sp_int sp_poly_order_cmp(sp_RbVal a, sp_RbVal b, sp_bool *ok) {
   SP_GC_ROOT_RBVAL(a);
   SP_GC_ROOT_RBVAL(b);
   sp_poly_bsub_ran = 0;
+  /* true, a Hash, a Range: a builtin with no <=> of its own takes Object's. The program's, where it writes one, is
+     asked ahead of sp_poly_cmp, which does not know it */
+  int object_cmp = (a.tag == SP_TAG_BOOL || a.tag == SP_TAG_NIL || a.tag == SP_TAG_OBJ) && sp_poly_kernel_op_recv(a, "<=>");
+  sp_RbVal own;
+  if (object_cmp && sp_poly_user_cmp("<=>", a, b, &own)) {
+    sp_oint o = sp_sort_cmpint(own);
+    *ok = !o.nil;
+    return o.nil ? 0 : o.v;
+  }
   sp_int r = sp_poly_cmp(a, b, ok), first = r;
   if (!*ok && a.tag == SP_TAG_NIL && b.tag == SP_TAG_NIL) { *ok = TRUE; r = 0; }
   /* a Complex orders by its <=>, which sp_poly_cmp leaves to the operator */
