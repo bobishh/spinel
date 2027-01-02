@@ -139,5 +139,10 @@ int main(void) {
   int own = of("own_opt");
   set(own, "@opt", sp_box_int(1));
   call(own, "own_opt");
+  static const char *const consts[] = { "LIMIT", "UNREAD", "Lim", "Lim::MAX", "Lim::GIVEN", "Lim::Row", "Lim::OPT", "Lim::BY_NAME",
+                                        "Lim::ALSO_UNREAD", "MAX", "Vars", "Nothing" };
+  printf("read:");
+  for (size_t i = 0; i < sizeof consts / sizeof *consts; i++) if (sp_ext_const_read(consts[i])) printf(" %s", consts[i]);
+  puts("");
   return 0;
 }

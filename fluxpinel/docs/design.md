@@ -2884,6 +2884,12 @@ owns the socket, and gives each line to the session.
     - a copy by `dup` or `clone`, and a copy through Marshal
   - AOT code of a kernel with a computed `instance_variable_set` of its
     own reads the table, and sees such an ivar in each of these places.
+- **Constants.** AOT code has the value of a constant of the kernel built
+  in. A script that sets such a constant gets `NotImplementedError`
+  (`fx_const_compiled`, `src/host.c`), with the message "cannot set the
+  constant Conf::MAX: compiled code has its value built in".
+  `sp_ext_const_read` of spinel tells which constants AOT code reads; a
+  script can set the others.
 - **Redefinition.** AOT code calls a method of the kernel directly, or has
   the body of the method in place of the call. It keeps the old method when
   a script changes the method. Thus the change is an error

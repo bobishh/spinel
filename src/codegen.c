@@ -29364,6 +29364,9 @@ static void ext_emit_contract_decls(Buf *hb) {
                "   answers -1 as sp_ext_ivar_set does, and checks the value as it does.\n"
                "   sp_ext_var_names answers the names of an id, ended by NULL; NULL for\n"
                "   an id with none.\n"
+               "   sp_ext_const_read answers whether code of the program may read its\n"
+               "   constant of the path (\"A::X\", \"X\" of Object). It has the value in\n"
+               "   place, so it does not see another one that a host gives.\n"
                "   sp_ext_names answers every method the program itself wrote that the\n"
                "   class or module of the id has, private ones, initialize and a\n"
                "   module's instance methods too, each with the id of the class or\n"
@@ -29383,6 +29386,7 @@ static void ext_emit_contract_decls(Buf *hb) {
                "int sp_ext_var_get(int cls_id, const char *name, sp_RbVal *out);\n"
                "int sp_ext_var_set(int cls_id, const char *name, sp_RbVal v);\n"
                "const char *const *sp_ext_var_names(int cls_id);\n"
+               "int sp_ext_const_read(const char *path);\n"
                "int sp_ext_send(sp_RbVal recv, const char *name, int argc, const sp_RbVal *argv, sp_RbVal *out);\n"
                "int sp_ext_send_block(sp_RbVal recv, const char *name, int argc, const sp_RbVal *argv, sp_RbVal block, sp_RbVal *out);\n"
                "int sp_ext_send_kw(sp_RbVal recv, const char *name, int argc, const sp_RbVal *argv, sp_RbVal kw, sp_RbVal block, sp_RbVal *out);\n");
@@ -30213,6 +30217,35 @@ static void ext_emit_var_store(Compiler *c, Buf *b) {
              gets.p ? gets.p : "", sets.p ? sets.p : "", lists.p ? lists.p : "");
   free(gets.p); free(sets.p); free(lists.p);
 }
+/* sp_ext_const_read: may code of the program read its constant of this path ("A::X", "X" of Object)? Compiled code has the
+   value in place, so a host that gives the constant another one changes it for its own reads alone. A class or a module
+   counts as read; a value constant only when something reads it (cg_consts_unread). */
+static void ext_emit_const_read(Compiler *c, Buf *b) {
+  Buf l = {0};
+  for (int k = 0; k < c->nclasses; k++) {
+    const ClassInfo *ci = &c->classes[k];
+    const char *n = class_ruby_name(c, k);
+    if (!n || !isupper((unsigned char)*n) || strchr(n, '#') || k == c->toplevel_class || ci->is_singleton_of || ci->def_node < 0 ||
+        ext_def_in_builtins(c->nt, ci->def_node)) continue;
+    buf_printf(&l, "\"%s\", ", c_lit_text(n));
+  }
+  unsigned char *unread = sp_xcalloc((size_t)c->nconsts + 1, 1);
+  cg_consts_unread(c, unread);
+  for (int i = 0; i < c->nconsts; i++) {
+    const char *key = c->consts[i].name, *leaf = key ? const_key_leaf(key) : NULL;
+    if (unread[i] || !leaf || !isupper((unsigned char)*leaf)) continue;
+    for (int k = CG_OBJECT; k < c->nclasses; k++) {
+      const char *own = elab_const_owned_key(c, k, leaf);
+      const char *n = k < 0 ? "" : class_ruby_name(c, k);
+      if (!own || !sp_streq(own, key) || !n) continue;
+      buf_printf(&l, "\"%s%s%s\", ", c_lit_text(n), k < 0 ? "" : "::", leaf);
+    }
+  }
+  free(unread);
+  buf_printf(b, "SP_COLD int sp_ext_const_read(const char *path) {\n  static const char *const n[] = { %s0 };\n"
+                "  for (int i = 0; n[i]; i++) if (!strcmp(n[i], path)) return 1;\n  return 0;\n}\n", l.p ? l.p : "");
+  free(l.p);
+}
 static void ext_emit_method_tables(Compiler *c, Buf *b) {
   if (!g_ext_classes || !*g_ext_classes) return;
   ext_emit_method_typedef(b);
@@ -30281,6 +30314,7 @@ static void ext_emit_method_tables(Compiler *c, Buf *b) {
   free(recs.p);
   ext_emit_ivar_store(c, b);
   ext_emit_var_store(c, b);
+  ext_emit_const_read(c, b);
   ext_emit_name_tables(c, b);
   ext_emit_source_test(c, b);
   buf_puts(b, "const sp_ext_method *sp_ext_methods(int cls_id) {\n  switch (cls_id) {\n");

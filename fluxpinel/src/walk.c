@@ -4866,6 +4866,7 @@ static sp_RbVal fx_const_logic_write(FxFrame *f, const pm_node_t *n, int share) 
   if (kind == 0) v = fx_op(cur, op, v);
   /* (CRuby leaves the result of an operator write as it is) */
   if (share && kind != 0) fx_make_shareable(v);
+  fx_const_compiled(scope, name, v);
   fx_const_set(scope, name, v);
   fx_const_added(scope, name, v);
   return v;
@@ -4891,6 +4892,7 @@ static sp_RbVal fx_const_write(FxFrame *f, const pm_node_t *n, int share) {
   sp_RbVal v = fx_eval(f, value);
   if (L.ctl != FX_CTL_NONE) return sp_box_nil();
   if (share) fx_make_shareable(v);
+  fx_const_compiled(scope, name, v);
   fx_const_set(scope, name, v);
   fx_const_added(scope, name, v);
   return v;
@@ -5064,6 +5066,7 @@ static void fx_mw_assign(FxFrame *f, const pm_node_t *t, sp_RbVal v, sp_PolyArra
     return;
   case PM_CONSTANT_TARGET_NODE: {
     sp_sym sym = fx_sym(((const pm_constant_target_node_t *)t)->name);
+    fx_const_compiled(f->cref, sym, v);
     fx_const_set(f->cref, sym, v);
     fx_const_added(f->cref, sym, v);
     return;
@@ -5073,6 +5076,7 @@ static void fx_mw_assign(FxFrame *f, const pm_node_t *t, sp_RbVal v, sp_PolyArra
     FxClass *scope = sv.tag == SP_TAG_NIL ? L.object : fx_class_value(sv);
     if (!scope) sp_raise_cls("TypeError", sp_sprintf("%s is not a class/module", sp_poly_inspect(sv)));
     sp_sym sym = fx_sym(((const pm_constant_path_target_node_t *)t)->name);
+    fx_const_compiled(scope, sym, v);
     fx_const_set(scope, sym, v);
     fx_const_added(scope, sym, v);
     return;

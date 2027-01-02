@@ -1221,6 +1221,15 @@ def section_select(checks, root, _prefix, _sources)
   out, err, st = run(File.join(dir, "mixin"), "mixin_hide.rb", dir: dir)
   checks << ["select: a prepend that hides a compiled method is an error",
              !st.success? && out.empty? && err.include?("cannot redefine Page#title: Page is compiled"), out + err]
+  # bin/limits.rb: a script gives constants of the program other values
+  _, err, st = run(XPIN, "compile", "--select", "bin/limits.rb", "-o", "limits", dir: dir)
+  checks << ["select: a program whose constants a script sets", st.success?, err]
+  out, err, st = run(File.join(dir, "limits"), "limits", dir: dir)
+  built = ->(name) { "cannot set the constant #{name}: compiled code has its value built in\n" }
+  want = %w[LIMIT LIMIT Conf::MAX Conf::Names::FIRST Conf::Names Conf::MAX Conf::MAX].map(&built).join +
+         "[2, 5, 6, 10]\n10 3 a\n"
+  checks << ["select: a constant that compiled code reads keeps its value, and a script that sets it gets the error",
+             st.success? && out == want && err.empty?, out + err]
   # An include or a prepend that the rule leaves: the compiled part
   # would not see the module, so the interpreter runs all of the program.
   kit = "module Kit\n  def kit = 1\nend\n"

@@ -56,6 +56,20 @@ module Vars
   def self.twice_again = twice
 end
 
+# (sp_ext_const_read: the constants that code of the program reads)
+LIMIT = 10
+UNREAD = 3
+module Lim
+  MAX = LIMIT + 1
+  GIVEN = 4
+  Row = Struct.new(:a)
+  OPT ||= 2
+  def self.max = MAX
+  def self.get = const_get(:BY_NAME)
+  BY_NAME = [1]
+  ALSO_UNREAD = "x"
+end
+
 class Base
   @@shared = 1
   def self.shared = @@shared

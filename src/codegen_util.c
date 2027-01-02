@@ -8559,6 +8559,71 @@ void cg_prune_unread_pure_consts(Compiler *c) {
   free(non_plain);
 }
 
+/* The constant that call node `id` reads by a name it gives (const_get, or a send of it): its leaf, "" when only the
+   run knows the name, NULL for a call that reads none. */
+static const char *cp_const_get_leaf(Compiler *c, int id) {
+  const NodeTable *nt = c->nt;
+  const char *nm = nt_str(nt, id, "name");
+  int ac = 0, at = 0;
+  const int *av = nt_call_args(nt, id, &ac);
+  if (is_send_family(nm)) {
+    nm = call_sent_name(nt, id, NULL);
+    if (!nm) return "";
+    at = 1;
+  }
+  else if (is_method_object_maker(nm)) {
+    const char *mn = ac > 0 ? nt_str(nt, av[0], nt_kind(nt, av[0]) == NK_SymbolNode ? "value" : "content") : NULL;
+    return !mn || sp_streq(mn, "const_get") ? "" : NULL;
+  }
+  if (!nm || !sp_streq(nm, "const_get")) return NULL;
+  const char *v = ac > at ? nt_str(nt, av[at], nt_kind(nt, av[at]) == NK_SymbolNode ? "value" : "content") : NULL;
+  if (!v) return "";
+  const char *leaf = strrchr(v, ':');
+  return leaf ? leaf + 1 : v;
+}
+/* Does node id only hand a constant to the host (`Fluxpinel.constant(mod, "X", X)`, which xpin writes)? */
+static int cp_const_given_to_host(const NodeTable *nt, const int *par, int id) {
+  int call = par[id] >= 0 && nt_kind(nt, par[id]) == NK_ArgumentsNode ? par[par[id]] : -1;
+  if (call < 0 || nt_kind(nt, call) != NK_CallNode || !sp_streq(nt_str(nt, call, "name"), "constant")) return 0;
+  int r = nt_ref(nt, call, "receiver");
+  const char *rn = r >= 0 && nt_is_const_ref_kind(nt_kind(nt, r)) ? nt_str(nt, r, "name") : NULL;
+  return rn && sp_streq(rn, "Fluxpinel");
+}
+/* See codegen_internal.h. */
+void cg_consts_unread(Compiler *c, unsigned char *unread) {
+  const NodeTable *nt = c->nt;
+  int nc = c->nconsts, nn = nt->count;
+  if (nc <= 0) return;
+  const int *par = comp_parent_map(c);
+  CpLeafIndex lix;
+  cp_leaf_index_init(&lix, c);
+  int *wl = sp_xmalloc(sizeof(int) * (size_t)nc), n = 0;
+  for (int i = 0; i < nc; i++) {
+    const LocalVar *lv = &c->consts[i];
+    /* (a read of a class goes by the class, not by the slot) */
+    unread[i] = lv->type != TY_UNKNOWN && lv->type != TY_CLASS && lv->type != TY_VOID && !lv->init_guarded &&
+                !comp_class_c_name_exists(c, lv->name);
+  }
+  for (int id = 0; id < nn; id++) {
+    NodeKind k = nt_kind(nt, id);
+    if (k == NK_CallNode) {
+      const char *leaf = cp_const_get_leaf(c, id);
+      if (!leaf) continue;
+      if (!*leaf) { memset(unread, 0, (size_t)nc); break; }
+      cp_mark_leaf_live(&lix, leaf, unread, wl, &n);
+    }
+    else if ((nt_kind_traits(k) & NTK_CONST_SLOT) && (nt_kind_traits(k) & NTK_ANY_WRITE)) {
+      int ci = nt_kind_traits(k) & NTK_PLAIN_W ? -1 : cp_write_const_index(c, id);
+      if (ci >= 0) cp_mark_const_live(ci, unread, wl, &n);   /* (`X ||= 1` reads it) */
+      ci = cp_write_const_index(c, id);
+      if (ci >= 0 && (elab_builder_class(c, id) >= 0 || comp_class_of_def(c, id) >= 0)) cp_mark_const_live(ci, unread, wl, &n);
+    }
+    else if (!cp_const_given_to_host(nt, par, id)) cp_process_read_node(c, par, id, &lix, unread, wl, &n);
+  }
+  free(wl);
+  cp_leaf_index_free(&lix);
+}
+
 /* A direct read of the slot this producer rooted in its prelude. */
 void emit_rooted_pre_result(Buf *b, int tmp) {
   OperandResult *result = b->len ? NULL : view_operand_result(b);
