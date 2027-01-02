@@ -2983,7 +2983,7 @@ static const char *int_shift_fn(Compiler *c, const char *op, int v) {
   int shl = sp_streq(op, "<<");
   if (v >= 0 && nt_kind(c->nt, v) == NK_IntegerNode) {
     long long n = nt_int(c->nt, v, "value", 0);
-    if (shl || n < 0 || n >= 64) return shl ? "sp_int_shl" : "sp_int_shr";
+    if (shl || n < 0 || n >= 32) return shl ? "sp_int_shl" : "sp_int_shr";
     return NULL;
   }
   return shl ? "sp_int_shl_ck" : "sp_int_shr_ck";
@@ -3213,7 +3213,7 @@ int emit_scalar_op_assign(Compiler *c, const char *lval, TyKind t, const char *o
   }
   if (is_shift && nt_kind(nt, v) == NK_IntegerNode) {
     long long vlit = nt_int(nt, v, "value", 0);
-    if (sp_streq(op, "<<") || vlit < 0 || vlit >= 64) {
+    if (sp_streq(op, "<<") || vlit < 0 || vlit >= 32) {
       buf_printf(b, "%s = %ssp_int_%s(%s, %lldLL)%s;", lval, wo, sp_streq(op, "<<") ? "shl" : "shr", src, vlit, wc);
       if (bclr) buf_printf(b, " %s;", bclr);
       goto done;
@@ -14258,7 +14258,7 @@ static int hv_expr(HvCtx *x, int id, HvVal *v, Buf *out, int depth) {
     }
     else if (ok) {
       v->lo = rv.lo >> n; v->hi = rv.hi >> n;
-      buf_printf(out, "(%s >> %lld)", ra.p, n);
+      buf_printf(out, n >= 32 ? "((int64_t)%s >> %lld)" : "(%s >> %lld)", ra.p, n);
     }
     v->fl = 0;
     free(ra.p);

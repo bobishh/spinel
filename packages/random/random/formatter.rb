@@ -316,17 +316,19 @@ module Random::Formatter
     s
   end
 
-  # [0, 1), from two 32-bit words as genrand_res53
+  # [0, 1), from two 32-bit words as genrand_res53. Each word is read signed
+  # and masked, here and below: an Integer of 32 bits holds no unsigned one.
   def __random_float
-    a, b = __random_bytes(8).unpack("VV")
-    ((a >> 5) * 67108864.0 + (b >> 6)) * (1.0 / 9007199254740992.0)
+    a, b = __random_bytes(8).unpack("l<l<")
+    ((a >> 5 & 0x7ffffff) * 67108864.0 + (b >> 6 & 0x3ffffff)) * (1.0 / 9007199254740992.0)
   end
 
   # [0, 1]: (x * (2**53 + 1)) >> 64 of the 64-bit x
   def __random_float_inclusive
-    a, b = __random_bytes(8).unpack("VV")
-    carry = (a >> 21) + (b & 0x7ff) >= 2048 ? 1 : 0
-    (a * 2097152.0 + (b >> 11) + carry) * (1.0 / 9007199254740992.0)
+    a, b = __random_bytes(8).unpack("l<l<")
+    carry = (a >> 21 & 0x7ff) + (b & 0x7ff) >= 2048 ? 1 : 0
+    high = a < 0 ? a + 4294967296.0 : a.to_f
+    (high * 2097152.0 + (b >> 11 & 0x1fffff) + carry) * (1.0 / 9007199254740992.0)
   end
 
   def __random_scaled(max)
@@ -339,7 +341,7 @@ module Random::Formatter
   def __random_upto(limit)
     return 0 if limit == 0
     width = limit.bit_length
-    return __random_big(limit, width) if width > 62
+    return __random_big(limit, width) if width > 1.size * 8 - 2
     mask = (1 << width) - 1
     bits = 0
     left = 0
@@ -349,7 +351,7 @@ module Random::Formatter
         value = low | (high & (mask >> 32)) << 32
       else
         if left < width
-          bits = __random_bytes(4).unpack1("V")
+          bits = __random_bytes(4).unpack1("l<")
           left = 32
         end
         value = bits & mask
