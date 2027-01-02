@@ -8466,6 +8466,29 @@ static int lower_hash_transform_and_brackets(Compiler *c, LowerCtx *lc, int id, 
     nt_node_set_int(nt, id, "tf_wait", 1);
     return 1;
   }
+  /* The mapping becomes part of the receiver's prelude. Test the original
+     receiver first so that &. skips both the argument and its conversion. */
+  if (recv >= 0 && nt_safe_nav(nt, id) && (sp_streq(nm, "transform_keys") || sp_streq(nm, "transform_keys!"))) {
+    int n;
+    const int *args = nt_call_args(nt, id, &n);
+    if (n == 1 && nt_kind(nt, args[0]) != NK_SplatNode) {
+      char hold[64];
+      snprintf(hold, sizeof hold, "__tk_recv_%s", comp_node_tag(c, id));
+      int call = nt_clone_node(nt, id);
+      int read = ast_lvar_read(nt, hold);
+      nt_set_safe_nav(nt, call, 0);
+      nt_node_set_ref(nt, call, "receiver", read);
+      int isnil = te_call(nt, ast_lvar_read(nt, hold), "nil?", -1, -1);
+      nt_mark_builtin_call(nt, isnil);
+      int steps[2] = { ast_lvar_write(nt, hold, recv), disp_choose(nt, isnil, nt_new_node(nt, "NilNode"), call) };
+      nt_node_reset_keep_loc(nt, id, "ParenthesesNode");
+      nt_node_set_ref(nt, id, "body", ast_stmts(nt, steps, 2));
+      comp_grow_node_arrays(c);
+      lower_transform_keys_mapping(c, call, 0);
+      if (sp_streq(nm, "transform_keys!")) transform_bang_splice(c, call, 0);
+      return 1;
+    }
+  }
   /* (the bang form, given a mapping, wraps in replace below as well) */
   (void)lower_transform_keys_mapping(c, id, 0);
   /* transform_values! / transform_keys! { }: build the transformed hash,
