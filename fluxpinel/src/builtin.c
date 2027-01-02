@@ -283,7 +283,7 @@ static int fx_poly_helper(sp_RbVal r, const char *name, int argc, sp_RbVal *argv
    count, and round with half:. The arms are the ones that codegen gives a
    typed receiver: sp_float_prec_op for a Float above the decimal point,
    which compensates the error of the scaled product as CRuby does, the
-   exact sp_int_round for an Integer, and sp_float_round_half_v and
+   exact sp_int_round for an Integer, and sp_poly_round_half and
    sp_int_round_half_v for half:. sp_poly_round_n of a boxed number scales
    in double, so it answers 64.78199 for 64.781995.round(5) and drops the
    low digits of an Integer past 2**53; it serves the other cases
@@ -357,7 +357,7 @@ static int fx_num_prec(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, s
   } else if (!round) {
     *out = sp_poly_prec_n(r, n, op);
   } else if (r.tag == SP_TAG_FLT && has_half) {
-    *out = sp_float_round_half_v(r.v.f, n, half);
+    *out = sp_poly_round_half(r, n, half);
   } else if (r.tag == SP_TAG_INT && has_half) {
     /* a boxed answer: it is a Bignum past the word */
     *out = sp_int_round_half_v(r.v.i, n, half);
@@ -544,9 +544,9 @@ static int fx_int_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, s
     /* A step past an int64 endpoint can promote to a Bignum. */
     else if (FX_IS("succ") || FX_IS("next")) *out = sp_poly_add(r, sp_box_int(1));
     else if (FX_IS("pred")) *out = sp_poly_sub(r, sp_box_int(1));
-    else if (!b) return 0;
     else if (FX_IS("abs") || FX_IS("magnitude")) *out = sp_poly_abs(r);
     else if (FX_IS("abs2")) *out = sp_poly_abs2(r);
+    else if (!b) return 0;
     else if (FX_IS("nonzero?")) *out = sp_poly_nonzero(r);
     else if (FX_IS("infinite?")) *out = sp_poly_infinite(r);
     else if (FX_IS("bit_length")) *out = sp_box_int(sp_bigint_bit_length(b));
@@ -656,14 +656,13 @@ static int fx_int_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, s
   return 0;
 }
 
-/* Float#numerator, #fdiv, #remainder and #coerce, which have no generated
-   wrapper: the helpers of a boxed number, and the error of a coerce for a
-   value that is not a real number. */
+/* Float#numerator and #denominator can both exceed a word. Use the
+   boxed helpers here and for #fdiv, #remainder and #coerce. */
 static int fx_float_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, sp_RbVal *out) {
   if (r.tag != SP_TAG_FLT) return 0;
-  if (FX_IS("numerator")) {
+  if (FX_IS("numerator") || FX_IS("denominator")) {
     if (argc != 0) fx_arity_error(argc, 0, 0, 0);
-    *out = sp_float_numerator_v(r.v.f);
+    *out = FX_IS("numerator") ? sp_float_numerator_v(r.v.f) : sp_float_denominator_v(r.v.f);
     return 1;
   }
   if (argc != 1 || !(FX_IS("fdiv") || FX_IS("remainder") || FX_IS("coerce"))) return 0;
