@@ -27319,13 +27319,13 @@ int desugar_var_op_write_user(Compiler *c) {
   return changed;
 }
 
-/* Is call `id` a to_h { } whose block a break leaves, which the runtime walks? (Not with a redo or a retry, which has no
+/* Walk an Enumerator to validate pairs as yielded. A break also requires the runtime walk. (Not with a redo or a retry, which has no
    loop to go back to in the walk's proc.) */
-int to_h_block_walked(const NodeTable *nt, int id) {
+int to_h_block_walked(const NodeTable *nt, int id, TyKind rt) {
   int blk = nt_ref(nt, id, "block");
   if (blk < 0 || nt_kind(nt, blk) != NK_BlockNode || !sp_streq(nt_str(nt, id, "name"), "to_h")) return 0;
   int body = nt_ref(nt, blk, "body");
-  return vp_first_jump(nt, body, VJ_BREAK) >= 0 && vp_first_jump(nt, body, VJ_REDO | VJ_RETRY) < 0;
+  return (rt == TY_ENUMERATOR || vp_first_jump(nt, body, VJ_BREAK) >= 0) && vp_first_jump(nt, body, VJ_REDO | VJ_RETRY) < 0;
 }
 /* `Hash[x]`, made x.to_h before any type is known (hash_brackets_desugar),
    where x is no Array, Hash or boxed value: a to_h is not what Hash[] asks
@@ -27394,7 +27394,7 @@ int desugar_to_h_block(Compiler *c) {
     }
     if (!ty_is_array(rt) && !ty_is_hash(rt) && rt != TY_RANGE && rt != TY_ENUMERATOR) continue;
     int base = nt->count;
-    if (to_h_block_walked(nt, id)) {
+    if (to_h_block_walked(nt, id, rt)) {
       int box = ast_call(nt, -1, "__enum#boxed", ast_args(nt, &recv, 1));
       if (box < 0) continue;
       nt_node_set_ref(nt, box, "block", -1);
