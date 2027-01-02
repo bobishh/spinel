@@ -1,4 +1,4 @@
-name: Spinel delete and dig gates on 41b3d2156
+name: Spinel dig gate on 41b3d2156
 on:
   push:
     branches: [gate-focused]
@@ -17,12 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - branch: delete-frozen-array-miss
-            head: "91c1d3262742bc97524f6aeb5921d49b71624fce"
-            tree: "362836db332b2ee08d5835314dbbed9507cce8af"
           - branch: dig-through-struct-members
-            head: "8397bcfc00856c5b94e4fd89e22172d0bf075074"
-            tree: "79841772fe073ef1ebfc0d57f818dab7c2018e9b"
+            head: "9b6f527e2c18bce594e7845ee8fec0bdea51874f"
+            tree: "7a0a9c7933fc20439aed754c27b5ec4a1b77f290"
     name: "make gate for ${{ matrix.branch }}"
     steps:
       - uses: actions/checkout@v6
