@@ -698,8 +698,8 @@ static int fx_hash_core(sp_RbVal r, const char *name, int argc, sp_RbVal *argv, 
   }
   /* transform_keys(mapping) and transform_keys!(mapping): the key of the
      mapping, else the block's answer for the key, else the key itself */
-  if (argc > 1 && (FX_IS("transform_keys") || FX_IS("transform_keys!")))
-    sp_raise_cls("ArgumentError", sp_sprintf("wrong number of arguments (given %d, expected 0..1)", argc));
+  if (argc > 1 && (FX_IS("transform_keys") || FX_IS("transform_keys!"))) fx_arity_error(argc, 0, 1, 0);
+  if (argc && (FX_IS("transform_values") || FX_IS("transform_values!"))) fx_arity_error(argc, 0, 0, 0);
   if (argc == 1 && (FX_IS("transform_keys") || FX_IS("transform_keys!"))) {
     sp_PolyPolyHash *mp = sp_poly_as_poly_poly_hash(argv[0]);
     if (!mp)
