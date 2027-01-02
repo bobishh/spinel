@@ -6650,7 +6650,8 @@ static const char *sp_PolyArray_join_in(sp_PolyArray *a, const char *sep, int ne
          A user conversion supplies its own encoding even when empty. */
       if (i == 0) {
         if (is_array || e.tag == SP_TAG_BOOL || e.tag == SP_TAG_FLT ||
-            e.tag == SP_TAG_BIGINT || e.tag == SP_TAG_SYM)
+            e.tag == SP_TAG_BIGINT || e.tag == SP_TAG_SYM || sp_poly_is_rat_kind(e) ||
+            (e.tag == SP_TAG_OBJ && e.cls_id == SP_BUILTIN_COMPLEX))
           st = SP_STR_US_ASCII;
         else
           st = sp_str_encoding_mode_of(part);
