@@ -4250,6 +4250,30 @@ static int oa_synchronize_tail(Compiler *c, int v) {
   return bn > 0 ? bb[bn - 1] : -1;
 }
 
+/* Is v an each-family walk that answers its receiver: one with a literal
+   block that does not break, and no argument? */
+static int oa_answers_receiver(const NodeTable *nt, int v) {
+  if (v < 0 || nt_kind(nt, v) != NK_CallNode || !nt_name_has(nt, v, BN_EACH_WALK_OR_WITH_INDEX)) return 0;
+  int blk = nt_ref(nt, v, "block"), argc = 0;
+  nt_call_args(nt, v, &argc);
+  return argc == 0 && nt_ref(nt, v, "receiver") >= 0 && blk >= 0 && nt_kind(nt, blk) == NK_BlockNode &&
+         vp_first_jump(nt, nt_ref(nt, blk, "body"), VJ_BREAK) < 0;
+}
+/* The slot of the Array a walk on v runs over: the one v reads, the one the
+   call v answers, or for a walk on a walk (`rows.each { }.each { }`) the
+   first one's. -1 for no slot. */
+static int oa_walked_slot(Compiler *c, const int *read_slot, const int *call_ret, int v) {
+  for (int budget = 64; budget > 0 && v >= 0 && v < c->node_cap; budget--) {
+    if (read_slot[v] >= 0) return read_slot[v];
+    if (call_ret[v] >= 0) return call_ret[v];
+    int t = nt_kind(c->nt, v) == NK_CallNode ? oa_enum_copy_value(c, v) : -1;
+    if (t >= 0 && t < c->node_cap && read_slot[t] >= 0) return read_slot[t];
+    if (!oa_answers_receiver(c->nt, v)) return -1;
+    v = nt_ref(c->nt, v, "receiver");
+  }
+  return -1;
+}
+
 static void oa_classify_value(Compiler *c, OAS *sl, int n, const int *read_slot,
                               const int *call_ret, char *claimed, int S, int v) {
   const NodeTable *nt = c->nt;
@@ -4555,6 +4579,23 @@ static int oa_enum_copy_value(Compiler *c, int v) {
     if (k == NK_StatementsNode) {
       int bn = 0; const int *bb = nt_arr(nt, t, "body", &bn);
       t = bn > 0 ? bb[bn - 1] : -1;
+    }
+    else if (k == NK_CallNode && nt_str(nt, t, "name") && sp_streq(nt_str(nt, t, "name"), "__enum_each_answer")) {
+      /* (the receiver, as the copy's own each beside it reads it) */
+      int st = -1, bn = 0;
+      for (int q = nt_ref(nt, copy, "body"), d = 0; q >= 0 && d < 4; d++) {
+        if (nt_kind(nt, q) == NK_StatementsNode) { st = q; const int *bb = nt_arr(nt, q, "body", &bn); q = bn > 0 ? bb[bn - 1] : -1; }
+        else if (nt_kind(nt, q) == NK_IfNode) q = nt_ref(nt, q, "statements");
+        else break;
+      }
+      const int *bb = st >= 0 ? nt_arr(nt, st, "body", &bn) : NULL;
+      for (int q = 0; bb && q < bn; q++) {
+        int r = nt_kind(nt, bb[q]) == NK_CallNode && nt_str(nt, bb[q], "name") &&
+                sp_streq(nt_str(nt, bb[q], "name"), "each") ? nt_ref(nt, bb[q], "receiver") : -1;
+        const char *rn = r >= 0 && nt_kind(nt, r) == NK_LocalVariableReadNode ? nt_str(nt, r, "name") : NULL;
+        if (rn && sp_streq(rn, "__self")) return r;
+      }
+      return -1;
     }
     else if (k == NK_IfNode) {
       int pred = nt_ref(nt, t, "predicate");
@@ -7752,6 +7793,75 @@ static void oa_return_sources(Compiler *c, OaCtx *ctx) {
   }
 }
 
+/* 5c. A walk answers its receiver, so an Array a walk runs over is also
+   what the walk's value is stored in. A return, a local or an ivar that
+   holds it follows its type in the next inference round; the pass after the
+   fixpoint has none left. So an Array first narrowed there is one slot with
+   the general Array its walk's value goes to, whatever branches it leaves
+   through, or stays boxed where that is no slot of this pass (a method that
+   yields, an argument, an element, a lambda's answer). The receiver of a
+   call and a condition only read it. */
+static void oa_walk_answer(Compiler *c, OaCtx *ctx, const int *par, int id, int S) {
+  const NodeTable *nt = c->nt;
+  OAS *sl = ctx->sl;
+  VpUp up;
+  VpUpKind k = vp_climb(nt, par, id, VPS_ALL | VP_FOLLOW_RETURN, &up);
+  if ((k != VPU_ENDED && k != VPU_JUMP) || up.parent < 0 || up.parent >= ctx->nc) return;
+  int s = c->nscope[id], R = -1;
+  TyKind held = TY_POLY_ARRAY;
+  switch (nt_kind(nt, up.parent)) {
+  case NK_ReturnNode: case NK_DefNode:
+    if (s < 0 || s >= c->nscopes) return;
+    if (ctx->return_slot) R = ctx->return_slot[s] - 1;
+    held = c->scopes[s].ret;
+    break;
+  case NK_LocalVariableWriteNode: {
+    LocalVar *lv = s >= 0 && s < c->nscopes ? scope_local_node(nt, &c->scopes[s], up.parent) : NULL;
+    R = oa_local_slot(c, ctx, up.parent);
+    if (lv) held = lv->type;
+    break;
+  }
+  case NK_InstanceVariableWriteNode:
+    R = oa_instance_slot(c, ctx, up.parent);
+    if (R < 0) held = infer_type(c, up.parent);
+    break;
+  case NK_CallNode: case NK_IfNode: case NK_UnlessNode: case NK_WhileNode: case NK_UntilNode:
+  case NK_CaseNode: case NK_BlockNode: case NK_EmbeddedStatementsNode:
+    return;
+  default:
+    if (oa_is_walk_disc(c, ctx, id)) return;
+    break;
+  }
+  if (R >= 0) { if (!ty_is_ptr_array(sl[R].old_pin)) oa_uf_union(sl, S, R); }
+  else if (held == TY_POLY_ARRAY && !sl[S].seeded) sl[S].alive = 0;
+}
+static void oa_walk_answers(Compiler *c, OaCtx *ctx) {
+  const NodeTable *nt = c->nt;
+  const int *par = ctx->par ? ctx->par : comp_parent_map(c);
+  if (!par || !g_oa_after_fixpoint) return;
+  static const char *const walks[] = { "each", "each_with_index", "reverse_each", "each_entry" };
+  for (size_t wi = 0; wi < sizeof walks / sizeof *walks; wi++)
+    for (int id = an_calls_named_first(c, walks[wi]); id >= 0; id = an_calls_named_next(id)) {
+      if (id >= ctx->nc || (ctx->dead && ctx->dead[id]) || !oa_answers_receiver(nt, id)) continue;
+      int S = oa_walked_slot(c, ctx->read_slot, ctx->call_ret, nt_ref(nt, id, "receiver"));
+      if (S >= 0 && !ty_is_ptr_array(ctx->sl[S].old_pin)) oa_walk_answer(c, ctx, par, id, S);
+    }
+  /* (and the calls of a builtin's copy that answers its receiver) */
+  for (int s = 1; s < c->nscopes; s++) {
+    const char *nm = c->scopes[s].name;
+    if (!nm || strncmp(nm, "__enum_", 7) != 0) continue;
+    for (int id = an_calls_named_first(c, nm); id >= 0; id = an_calls_named_next(id)) {
+      if (id >= ctx->nc || (ctx->dead && ctx->dead[id])) continue;
+      int t = oa_enum_copy_value(c, id);
+      int S = t >= 0 && t < ctx->nc ? ctx->read_slot[t] : -1;
+      if (S < 0 || ty_is_ptr_array(ctx->sl[S].old_pin)) continue;
+      /* (a copy yields, so its return is no slot: a read value would pass through the general Array) */
+      if (c->scopes[s].ret == TY_POLY_ARRAY && !ctx->sl[S].seeded && !oa_is_walk_disc(c, ctx, id)) ctx->sl[S].alive = 0;
+      else oa_walk_answer(c, ctx, par, id, S);
+    }
+  }
+}
+
 /* The supers of the program, for oa_reflective_uses: each one's method
    name (NULL: any name), the class it runs in (-1: any class), whether it
    runs in a class method (its lookup climbs the singleton classes), and
@@ -9040,6 +9150,7 @@ static int oa_narrow_slots(Compiler *c, OaSlots slots) {
   oa_classify_calls(c, &ctx, &calls);
   oa_classify_writes(c, &ctx);
   oa_return_sources(c, &ctx);
+  oa_walk_answers(c, &ctx);
   oa_reflective_uses(c, &ctx, &calls);
   oa_claim_block_parameters(c, &ctx);
   oa_resolve_calls(c, &ctx, &calls);
